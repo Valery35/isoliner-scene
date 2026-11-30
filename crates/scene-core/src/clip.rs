@@ -1289,10 +1289,14 @@ pub fn signed_volume(m: &Mesh) -> f64 {
 /// Обрезать сетку. `body` - замкнутое тело: срез закрывается крышками.
 /// Поверхность (`body` false) только режется.
 pub fn clip_mesh(m: &Mesh, clip: &Clip, body: bool) -> Mesh {
+    clip_mesh_with_caps(m, clip, body, true)
+}
+
+fn clip_mesh_with_caps(m: &Mesh, clip: &Clip, body: bool, corridor_caps: bool) -> Mesh {
     let mut cur = m.clone();
     if let Some(reg) = clip.region() {
         cur = fix_t_junctions(&weld(&cut_plan(&cur, &reg), 1e-6));
-        if body {
+        if body && (clip.side != Side::Corridor || corridor_caps) {
             let cap = cap_plan(&cur, &reg);
             cur.append(cap);
             cur = weld(&cur, 1e-6);
@@ -1328,6 +1332,11 @@ impl Clip {
 /// внутри: отрезок - если внутри оба конца. От части может ничего
 /// не остаться - тогда номеров вершин нет.
 pub fn clip_part(part: &Part, clip: &Clip) -> Part {
+    clip_part_with_caps(part, clip, true)
+}
+
+/// Обрезка с выбором, закрывать ли торцы коридора у замкнутых частей.
+pub fn clip_part_with_caps(part: &Part, clip: &Clip, corridor_caps: bool) -> Part {
     let region = clip.region();
     let keeps = |i: u32| {
         part.verts
@@ -1341,17 +1350,22 @@ pub fn clip_part(part: &Part, clip: &Clip) -> Part {
                 faces: t.clone(),
             };
             let body = !t.is_empty() && holes(&weld(&src, 1e-6)) == 0;
-            let got = clip_mesh(&src, clip, body);
+            let got = clip_mesh_with_caps(&src, clip, body, corridor_caps);
             let colors = part
                 .colors
                 .as_ref()
-                .map(|c| transfer_colors(&src, c, &got.verts));
+                .map(|c| transfer_vertices(&src, c, &got.verts, [0.8, 0.8, 0.8, 1.0]));
+            let texture = part.texture.as_ref().map(|t| scene_format::Texture {
+                png: t.png.clone(),
+                uv: transfer_vertices(&src, &t.uv, &got.verts, [0.0; 2]),
+            });
             Part {
                 name: part.name.clone(),
                 verts: got.verts,
                 indices: Indices::Triangles(got.faces),
                 colors,
                 sizes: None,
+                texture,
             }
         }
         Indices::Lines(l) => {
@@ -1418,15 +1432,19 @@ fn compact(part: &Part, used: &[u32]) -> (HashMap<u32, u32>, Part) {
                     .collect::<Vec<_>>()
             })
             .filter(|s| s.len() == order.len()),
+        texture: None,
     };
     (map, out)
 }
 
-/// Цвет вершин обрезанной сетки с исходной: вершина на месте старой
-/// берёт её цвет, новая - цвет ближней точки исходных граней
-/// по долям вершин грани.
-fn transfer_colors(src: &Mesh, cols: &[[f32; 4]], verts: &[P3]) -> Vec<[f32; 4]> {
-    let fallback = cols.first().copied().unwrap_or([0.8, 0.8, 0.8, 1.0]);
+/// Цвет и UV новых вершин интерполируются по ближайшей исходной грани.
+fn transfer_vertices<const N: usize>(
+    src: &Mesh,
+    cols: &[[f32; N]],
+    verts: &[P3],
+    fallback: [f32; N],
+) -> Vec<[f32; N]> {
+    let fallback = cols.first().copied().unwrap_or(fallback);
     let key = |p: &P3| p.map(|x| (x * 1e6).round() as i64);
     let mut exact: HashMap<[i64; 3], usize> = HashMap::new();
     for (i, v) in src.verts.iter().enumerate() {
@@ -1444,8 +1462,8 @@ fn transfer_colors(src: &Mesh, cols: &[[f32; 4]], verts: &[P3]) -> Vec<[f32; 4]>
                 return fallback;
             };
             let (a, b, c) = (col(f[0]), col(f[1]), col(f[2]));
-            let mut out = [0.0f32; 4];
-            for k in 0..4 {
+            let mut out = [0.0f32; N];
+            for k in 0..N {
                 out[k] = (w[0] * f64::from(a[k]) + w[1] * f64::from(b[k]) + w[2] * f64::from(c[k]))
                     as f32;
             }
@@ -1639,6 +1657,7 @@ mod tests {
             indices: Indices::Triangles(c.faces.clone()),
             colors: Some(colors),
             sizes: None,
+            texture: None,
         };
         let mut band = clip(Side::In);
         band.side = Side::Out;
@@ -1668,6 +1687,7 @@ mod tests {
             indices: Indices::Points(vec![0, 1, 2]),
             colors: None,
             sizes: Some(vec![4.0, 5.0, 6.0]),
+            texture: None,
         };
         let got = clip_part(&pts, &band);
         assert_eq!(got.verts, vec![[0.0, 0.0, 1.0], [1.0, 1.0, 2.0]]);
@@ -1726,5 +1746,14 @@ mod tests {
             "{}",
             signed_volume(&got)
         );
+        let open = clip_mesh_with_caps(&cube(), &c, true, false);
+        assert!(holes(&open) > 0);
+        for y in [3.0, 5.0] {
+            let on_wall = |f: &[u32; 3], m: &Mesh| {
+                f.iter().all(|&i| (m.verts[i as usize][1] - y).abs() < 1e-6)
+            };
+            assert!(got.faces.iter().any(|f| on_wall(f, &got)));
+            assert!(!open.faces.iter().any(|f| on_wall(f, &open)));
+        }
     }
 }

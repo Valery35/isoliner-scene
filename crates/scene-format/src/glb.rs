@@ -63,6 +63,14 @@ pub struct Part {
     /// Размер значка точки в пикселях экрана, атрибут `_SIZE`. Только
     /// у точек.
     pub sizes: Option<Vec<f32>>,
+    pub texture: Option<Texture>,
+}
+
+/// Растр PNG и координаты glTF (начало в верхнем левом углу).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Texture {
+    pub png: std::sync::Arc<[u8]>,
+    pub uv: Vec<[f32; 2]>,
 }
 
 /// Привязка из `asset.extras.isoliner3d`.
@@ -126,6 +134,39 @@ fn num(v: &Value, key: &str) -> Result<u64, Error> {
 }
 
 impl Doc<'_> {
+    fn texture(&self, prim: &Value, n: usize) -> Result<Option<Texture>, Error> {
+        let Some(uv) = prim["attributes"]["TEXCOORD_0"].as_u64() else {
+            return Ok(None);
+        };
+        let Some(mat) = prim["material"].as_u64() else {
+            return Ok(None);
+        };
+        let Some(tex) = self.json["materials"][mat as usize]["pbrMetallicRoughness"]
+            ["baseColorTexture"]["index"].as_u64() else { return Ok(None) };
+        let source = num(&self.json["textures"][tex as usize], "source")?;
+        let image = &self.json["images"][source as usize];
+        if image["mimeType"] != "image/png" {
+            return Err(bad("текстура должна быть встроенным PNG"));
+        }
+        let view = &self.json["bufferViews"][num(image, "bufferView")? as usize];
+        let start = view["byteOffset"].as_u64().unwrap_or(0) as usize;
+        let len = num(view, "byteLength")? as usize;
+        if len > 80 * 1024 * 1024 {
+            return Err(bad("слишком большая текстура"));
+        }
+        let png = self
+            .bin
+            .get(start..start.saturating_add(len))
+            .ok_or_else(|| bad("текстура за краем данных"))?;
+        let uv = self.floats(uv, 2)?;
+        if uv.len() / 2 != n || uv.iter().any(|x| !x.is_finite()) {
+            return Err(bad("неверные координаты текстуры"));
+        }
+        Ok(Some(Texture {
+            png: png.into(),
+            uv: uv.as_chunks::<2>().0.to_vec(),
+        }))
+    }
     /// Байты аксессора и число компонент: (байты, количество, компонент, тип).
     fn accessor(&self, i: u64) -> Result<(&[u8], usize, usize, u64), Error> {
         let acc = self
@@ -156,8 +197,10 @@ impl Doc<'_> {
         if view.get("byteStride").and_then(Value::as_u64).unwrap_or(0) as usize > comp * size {
             return Err(bad("чередование данных не поддерживается"));
         }
-        let start = view.get("byteOffset").and_then(Value::as_u64).unwrap_or(0) as usize
-            + acc.get("byteOffset").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let offset = |v: &Value| v["byteOffset"].as_u64().unwrap_or(0) as usize;
+        let start = offset(view)
+            .checked_add(offset(acc))
+            .ok_or_else(|| bad("смещение аксессора за краем данных"))?;
         let len = count
             .checked_mul(comp * size)
             .ok_or_else(|| bad("размер аксессора"))?;
@@ -290,12 +333,14 @@ pub fn read(glb: &[u8]) -> Result<(Vec<Part>, Georef), Error> {
             }
             None => None,
         };
+        let texture = doc.texture(prim, verts.len())?;
         parts.push(Part {
             name: node["name"].as_str().unwrap_or("").to_string(),
             verts,
             indices,
             colors,
             sizes,
+            texture,
         });
     }
     Ok((parts, georef))
@@ -335,13 +380,18 @@ pub fn write(parts: &[Part], name: &str, georef: &Georef) -> Vec<u8> {
     let mut accessors = Vec::new();
     let mut meshes = Vec::new();
     let mut nodes = Vec::new();
-    let mut need_blend = false;
+    let mut images = Vec::new();
+    let mut textures = Vec::new();
+    let mut surface_materials = Vec::new();
     let mut add_view = |buf: &mut Vec<u8>, data: &[u8], target: u64| {
         let offset = buf.len();
         buf.extend_from_slice(data);
         pad4(buf, 0);
-        views.push(json!({"buffer": 0, "byteOffset": offset,
-                          "byteLength": data.len(), "target": target}));
+        let mut view = json!({"buffer": 0, "byteOffset": offset, "byteLength": data.len()});
+        if target != 0 {
+            view["target"] = json!(target);
+        }
+        views.push(view);
         views.len() - 1
     };
     for part in parts {
@@ -395,7 +445,6 @@ pub fn write(parts: &[Part], name: &str, georef: &Georef) -> Vec<u8> {
                 "count": cols.len(), "type": "VEC4"}));
             attrs["COLOR_0"] = json!(accessors.len() - 1);
             soft = cols.iter().any(|c| c[3] < 0.999);
-            need_blend |= soft;
         }
         // размер значка - своим атрибутом, как gltf.py модуля
         if let Some(sizes) = part
@@ -409,21 +458,42 @@ pub fn write(parts: &[Part], name: &str, georef: &Georef) -> Vec<u8> {
                 "count": sizes.len(), "type": "SCALAR"}));
             attrs["_SIZE"] = json!(accessors.len() - 1);
         }
+        let mut material = usize::from(soft);
+        if let Some(tex) = part.texture.as_ref().filter(|t| t.uv.len() == pos.len()) {
+            let uv: Vec<u8> = tex
+                .uv
+                .iter()
+                .flatten()
+                .flat_map(|v| v.to_le_bytes())
+                .collect();
+            let ui = add_view(&mut buf, &uv, 34962);
+            accessors.push(json!({"bufferView": ui, "componentType": FLOAT,
+                "count": pos.len(), "type": "VEC2"}));
+            attrs["TEXCOORD_0"] = json!(accessors.len() - 1);
+            let image = add_view(&mut buf, &tex.png, 0);
+            images.push(json!({"bufferView": image, "mimeType": "image/png"}));
+            textures.push(json!({"source": images.len() - 1, "sampler": 0}));
+            material = 2 + surface_materials.len();
+            surface_materials.push(json!({"doubleSided": true, "alphaMode": "BLEND",
+                "pbrMetallicRoughness": {"baseColorTexture": {"index": textures.len() - 1},
+                    "metallicFactor": 0.0, "roughnessFactor": 1.0}}));
+        }
         meshes.push(json!({"name": part.name, "primitives": [{
             "attributes": attrs, "indices": i_acc,
-            "material": if soft { 1 } else { 0 }, "mode": mode}]}));
+            "material": material, "mode": mode}]}));
         nodes.push(json!({"mesh": meshes.len() - 1, "name": part.name}));
     }
     let base = json!({"name": "vertex", "pbrMetallicRoughness": {
         "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
         "metallicFactor": 0.0, "roughnessFactor": 0.9}, "doubleSided": true});
     let mut materials = vec![base];
-    if need_blend {
+    {
         materials.push(json!({"name": "vertex_blend", "pbrMetallicRoughness": {
             "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
             "metallicFactor": 0.0, "roughnessFactor": 0.9},
             "doubleSided": true, "alphaMode": "BLEND"}));
     }
+    materials.extend(surface_materials);
     let extras = json!({"isoliner3d": {
         "crs": georef.crs, "crs_wkt": georef.crs_wkt,
         "origin": shift,
@@ -431,7 +501,7 @@ pub fn write(parts: &[Part], name: &str, georef: &Georef) -> Vec<u8> {
         "units": "m",
         "real_xyz": "east = x + origin[0], north = -z + origin[1], elevation = y + origin[2]",
         "vertical_exaggeration": georef.vex}});
-    let doc = json!({
+    let mut doc = json!({
         "asset": {"version": "2.0", "generator": name, "extras": extras},
         "scene": 0,
         "scenes": [{"nodes": (0..nodes.len()).collect::<Vec<_>>()}],
@@ -439,6 +509,11 @@ pub fn write(parts: &[Part], name: &str, georef: &Georef) -> Vec<u8> {
         "bufferViews": views, "buffers": [{"byteLength": buf.len()}],
         "materials": materials,
     });
+    if !images.is_empty() {
+        doc["images"] = json!(images);
+        doc["textures"] = json!(textures);
+        doc["samplers"] = json!([{"wrapS": 33071, "wrapT": 33071}]);
+    }
     let mut js = doc.to_string().into_bytes();
     pad4(&mut js, b' ');
     pad4(&mut buf, 0);

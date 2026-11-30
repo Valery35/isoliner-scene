@@ -126,6 +126,7 @@ mod tests {
             indices: Indices::Triangles(vec![[0, 1, 2]]),
             colors: None,
             sizes: None,
+            texture: None,
         }
     }
 
@@ -136,6 +137,7 @@ mod tests {
             indices: Indices::Lines(vec![[0, 1]]),
             colors: None,
             sizes: None,
+            texture: None,
         }
     }
 

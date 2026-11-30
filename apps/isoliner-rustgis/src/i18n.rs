@@ -45,6 +45,18 @@ pub const TABLE: &[(&str, &str)] = &[
     ("%s: значение не того вида", "%s: wrong kind of value"),
     ("Расчёт не удался: %s", "The run failed: %s"),
     (
+        "Поле высоты применяется только к точкам.",
+        "The elevation field applies only to point layers.",
+    ),
+    (
+        "Пропущено объектов с отсутствующей или неверной отметкой: %d.",
+        "Skipped features with missing or invalid elevations: %d.",
+    ),
+    (
+        "В выбранном поле нет пригодных высот точек.",
+        "The selected field has no usable point elevations.",
+    ),
+    (
         "У таблицы устьев без точек нужен код системы координат X и Y, например EPSG:28410.",
         "A collar table without points needs the EPSG code of its X and Y, for example EPSG:28410.",
     ),
@@ -78,7 +90,12 @@ pub fn report_text(tool: &tool_spec::Tool, m: &tool_spec::Message, lang: Lang) -
             other => other.clone(),
         })
         .collect();
-    tool_spec::format(tool.translate(m.template, lang), &args)
+    let template = tool.translate(m.template, lang);
+    if template == m.template {
+        tr(lang, template, &args)
+    } else {
+        tool_spec::format(template, &args)
+    }
 }
 
 /// Перевод текста ответа с подстановкой.

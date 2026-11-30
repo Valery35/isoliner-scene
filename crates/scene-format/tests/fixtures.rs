@@ -271,10 +271,11 @@ fn newer_format_is_refused() {
     let mut zw = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let opts = zip::write::SimpleFileOptions::default();
     zw.start_file("scene.json", opts).unwrap();
-    std::io::Write::write_all(&mut zw, br#"{"format": 3}"#).unwrap();
+    let format = scene_format::FORMAT + 1;
+    std::io::Write::write_all(&mut zw, format!(r#"{{"format": {format}}}"#).as_bytes()).unwrap();
     let data = zw.finish().unwrap().into_inner();
     assert!(matches!(
         read_package(&data),
-        Err(scene_format::Error::TooNew(3))
+        Err(scene_format::Error::TooNew(n)) if n == format
     ));
 }

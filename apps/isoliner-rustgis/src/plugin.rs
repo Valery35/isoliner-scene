@@ -232,7 +232,7 @@ mod tests {
     }
 
     fn catalog() -> Catalog {
-        tool_spec::parse_catalog(&std::fs::read(fixture("tools.json")).unwrap()).unwrap()
+        crate::product::tool_catalog(&std::fs::read(fixture("tools.json")).unwrap()).unwrap()
     }
 
     fn ask(cat: &Catalog, request: J) -> J {

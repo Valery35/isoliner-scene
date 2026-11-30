@@ -72,6 +72,11 @@ hold the 2.25 cube, so its non-empty cells show in the scene window as
 points, and the Density cells box puts them in the project as a point
 layer.
 
+For imported points with elevations in the attribute table, select
+**Point elevation field (m)** in 2.25. Zero is a valid elevation.
+The tool skips points with missing or invalid elevations and reports
+the count. Leave the field unset to use geometry Z.
+
 Results chain. 2.24 and 2.26 bodies go to 2.23, 2.11, 2.12 and 2.14,
 2.17 traces go to 2.18 and 2.25, and 2.18 intervals go to 2.12, 2.14
 and 2.25. An Isoliner3D

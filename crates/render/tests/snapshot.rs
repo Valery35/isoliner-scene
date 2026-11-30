@@ -39,6 +39,157 @@ fn background_share(rgba: &[u8]) -> f64 {
     same as f64 / n as f64
 }
 
+#[test]
+fn textured_ribbon_from_qgis_keeps_height_and_distance() {
+    let pkg = read_package(include_bytes!("../../../fixtures/scene_ribbon.i3dscene")).unwrap();
+    let tex = pkg.parts[0].texture.as_ref().unwrap();
+    let total = 5f32.sqrt() + 13f32.sqrt() + 26f32.sqrt();
+    assert!((tex.uv[2][0] - 5f32.sqrt() / total).abs() < 1e-6);
+    assert!((tex.uv[4][0] - (5f32.sqrt() + 13f32.sqrt()) / total).abs() < 1e-6);
+    let saved = scene_format::write_package(&pkg).unwrap();
+    let back = read_package(&saved).unwrap();
+    assert_eq!(back.meta.format, 3);
+    assert_eq!(back.parts[0].texture.as_ref(), Some(tex));
+    let _turn = gpu_turn();
+    let Ok((device, queue)) = headless() else {
+        eprintln!("видеокарты нет, кадр не проверяется");
+        return;
+    };
+    let scene = GpuScene::upload(&device, &queue, &pkg.parts, Frame::default());
+    let renderer = Renderer::new(&device);
+    let target = Target::new(&device, 128, 128);
+    let look = Look {
+        camera: scene_core::Camera {
+            center: [0.; 3],
+            distance: 10.,
+            azimuth: -90.,
+            elevation: 0.,
+            fov: 60.,
+            ortho: true,
+        },
+        vex: 1.,
+        opacity: 1.,
+        light: 0.,
+        sun: None,
+        background: BG_PLAIN,
+        pixels_per_point: 1.,
+        section_front: false,
+    };
+    renderer.render(&device, &queue, &target, &scene, &look);
+    let frame = read_rgba(&device, &queue, &target).unwrap();
+    let top = (47 * 128 + 64) * 4;
+    let bottom = (81 * 128 + 64) * 4;
+    assert!(frame[top] > frame[top + 1]);
+    assert!(frame[bottom + 1] > frame[bottom]);
+}
+
+#[test]
+fn section_shell_is_visible_behind_the_block_model() {
+    use scene_core::clip::{Clip, Side, clip_part};
+    use scene_format::{Indices, Part};
+    let _turn = gpu_turn();
+    let (device, queue) = match headless() {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("видеокарты нет, кадр не проверяется: {e}");
+            return;
+        }
+    };
+    let part = |verts: Vec<[f64; 3]>, faces, color| Part {
+        name: String::new(),
+        colors: Some(vec![color; verts.len()]),
+        verts,
+        indices: Indices::Triangles(faces),
+        sizes: None,
+        texture: None,
+    };
+    let model = part(
+        vec![
+            [-3., -1., -3.],
+            [3., -1., -3.],
+            [3., -1., 3.],
+            [-3., -1., 3.],
+        ],
+        vec![[0, 1, 2], [0, 2, 3]],
+        [0.1, 0.1, 0.9, 1.0],
+    );
+    let cube = part(
+        vec![
+            [-1., 1., -1.],
+            [1., 1., -1.],
+            [1., 3., -1.],
+            [-1., 3., -1.],
+            [-1., 1., 1.],
+            [1., 1., 1.],
+            [1., 3., 1.],
+            [-1., 3., 1.],
+        ],
+        vec![
+            [0, 2, 1],
+            [0, 3, 2],
+            [4, 5, 6],
+            [4, 6, 7],
+            [0, 1, 5],
+            [0, 5, 4],
+            [1, 2, 6],
+            [1, 6, 5],
+            [2, 3, 7],
+            [2, 7, 6],
+            [3, 0, 4],
+            [3, 4, 7],
+        ],
+        [0.9, 0.1, 0.1, 1.0],
+    );
+    // Тело пересекает край коридора y=2, среднюю плоскость y=0
+    // не пересекает. Обрезка даёт половину объёма.
+    let cut = clip_part(
+        &cube,
+        &Clip {
+            side: Side::Corridor,
+            rings: Vec::new(),
+            lines: vec![vec![[-10., 0.], [10., 0.]]],
+            width: 2.,
+            zlo: None,
+            zhi: None,
+        },
+    );
+    assert!((mesh::body_volume(&cut).unwrap() - 4.).abs() < 1e-6);
+    let mut scene = GpuScene::upload(&device, &queue, &[model, cut], Frame::default());
+    scene.parts[1].section_front = true;
+    for samples in [1, 4] {
+        let renderer = Renderer::with_samples(&device, samples);
+        let target = Target::with_samples(&device, 128, 128, samples);
+        let mut look = Look {
+            camera: scene_core::Camera {
+                center: [0., 0., 0.],
+                distance: 10.,
+                azimuth: -90.,
+                elevation: 0.,
+                fov: 60.,
+                ortho: true,
+            },
+            vex: 1.,
+            opacity: 1.,
+            light: 0.,
+            sun: None,
+            background: BG_PLAIN,
+            pixels_per_point: 1.,
+            section_front: false,
+        };
+        let pixel = |look: &Look| {
+            renderer.render(&device, &queue, &target, &scene, look);
+            let frame = read_rgba(&device, &queue, &target).unwrap();
+            let i = (64 * 128 + 64) * 4;
+            [frame[i], frame[i + 2]]
+        };
+        let [red, blue] = pixel(&look);
+        assert!(blue > red, "обычный вид: {red}, {blue}");
+        look.section_front = true;
+        let [red, blue] = pixel(&look);
+        assert!(red > blue, "разрез: {red}, {blue}");
+    }
+}
+
 /// Пакет с пробами: круглые значки видны своим цветом и своим
 /// размером в пикселях, вдвое крупнее при двух пикселях на точку.
 #[test]
@@ -58,7 +209,7 @@ fn point_marks_render_in_screen_pixels() {
     let pkg = read_package(&std::fs::read(path).unwrap()).unwrap();
     let (lo, hi) = mesh::bounds(&pkg.parts).unwrap();
     let frame = Frame::around(lo, hi, pkg.meta.vex);
-    let mut scene = GpuScene::upload(&device, &pkg.parts, frame);
+    let mut scene = GpuScene::upload(&device, &queue, &pkg.parts, frame);
     assert_eq!(scene.parts.len(), pkg.parts.len());
     let probes = scene.parts.iter().position(|p| p.points).unwrap();
     // только пробы: их пиксели не спутать с другими частями
@@ -75,6 +226,7 @@ fn point_marks_render_in_screen_pixels() {
         sun: None,
         background: BG_PLAIN,
         pixels_per_point: 1.0,
+        section_front: false,
     };
     // сколько пикселей не фон
     let ink = |look: &Look| {
@@ -146,6 +298,7 @@ fn sun_casts_a_shadow() {
         verts,
         indices: Indices::Triangles(faces),
         sizes: None,
+        texture: None,
     };
     let plate = quad(
         vec![
@@ -178,7 +331,7 @@ fn sun_casts_a_shadow() {
     let cube = quad(v, f, [0.6, 0.3, 0.2, 1.0]);
     let parts = vec![plate, cube];
     let frame = Frame::default();
-    let scene = GpuScene::upload(&device, &parts, frame);
+    let scene = GpuScene::upload(&device, &queue, &parts, frame);
     let renderer = Renderer::new(&device);
     let target = Target::new(&device, 400, 400);
     let mut look = Look {
@@ -196,6 +349,7 @@ fn sun_casts_a_shadow() {
         sun: None,
         background: BG_PLAIN,
         pixels_per_point: 1.0,
+        section_front: false,
     };
     let shot = |look: &Look| {
         renderer.render(&device, &queue, &target, &scene, look);
@@ -251,7 +405,7 @@ fn module_shadow_scene() {
     let pkg = read_package(&std::fs::read(path).unwrap()).unwrap();
     let (lo, hi) = mesh::bounds(&pkg.parts).unwrap();
     let frame = Frame::around(lo, hi, pkg.meta.vex);
-    let mut scene = GpuScene::upload(&device, &pkg.parts, frame);
+    let mut scene = GpuScene::upload(&device, &queue, &pkg.parts, frame);
     // оформление пакета окно рисует само
     for (p, info) in scene.parts.iter_mut().zip(&pkg.meta.parts) {
         p.visible = !info.decor;
@@ -272,6 +426,7 @@ fn module_shadow_scene() {
         }),
         background: BG_PLAIN,
         pixels_per_point: 1.0,
+        section_front: false,
     };
     renderer.render(&device, &queue, &target, &scene, &look);
     let plain = read_rgba(&device, &queue, &target).unwrap();
@@ -334,6 +489,7 @@ fn shadow_cost() {
         verts,
         indices: Indices::Triangles(faces),
         sizes: None,
+        texture: None,
     };
     let frame = Frame {
         cx: 500.0,
@@ -341,7 +497,7 @@ fn shadow_cost() {
         cz: 0.0,
         vex: 1.0,
     };
-    let scene = GpuScene::upload(&device, &[part], frame);
+    let scene = GpuScene::upload(&device, &queue, &[part], frame);
     let renderer = Renderer::new(&device);
     let target = Target::new(&device, 1600, 900);
     let mut look = Look {
@@ -363,6 +519,7 @@ fn shadow_cost() {
         }),
         background: BG_PLAIN,
         pixels_per_point: 1.0,
+        section_front: false,
     };
     let time = |look: &Look| {
         // первый кадр - прогрев
@@ -398,7 +555,7 @@ fn demo_scene_renders_with_its_camera() {
     let pkg = read_package(&std::fs::read(path).unwrap()).unwrap();
     let (lo, hi) = mesh::bounds(&pkg.parts).unwrap();
     let frame = Frame::around(lo, hi, pkg.meta.vex);
-    let scene = GpuScene::upload(&device, &pkg.parts, frame);
+    let scene = GpuScene::upload(&device, &queue, &pkg.parts, frame);
     assert_eq!(scene.parts.len(), 5);
     assert!(scene.parts.iter().any(|p| p.transparent));
     let renderer = Renderer::new(&device);
@@ -411,6 +568,7 @@ fn demo_scene_renders_with_its_camera() {
         sun: None,
         background: BG_PLAIN,
         pixels_per_point: 1.0,
+        section_front: false,
     };
     renderer.render(&device, &queue, &target, &scene, &look);
     let rgba = read_rgba(&device, &queue, &target).unwrap();

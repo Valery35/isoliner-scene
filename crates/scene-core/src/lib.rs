@@ -25,6 +25,7 @@ pub mod flight;
 pub mod geo;
 pub mod measure;
 pub mod mesh;
+pub mod visibility;
 
 pub use camera::{Frame, View};
 pub use scene_format::Camera;

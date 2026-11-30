@@ -168,7 +168,7 @@ pub fn pick_point<'a>(
 
 /// Луч и треугольник, алгоритм Мёллера - Трумбора. Обе стороны
 /// грани: у поверхности пласта нет изнанки.
-fn hit_triangle(o: DVec3, d: DVec3, a: DVec3, b: DVec3, c: DVec3) -> Option<f64> {
+pub(crate) fn hit_triangle(o: DVec3, d: DVec3, a: DVec3, b: DVec3, c: DVec3) -> Option<f64> {
     let e1 = b - a;
     let e2 = c - a;
     let p = d.cross(e2);
@@ -230,6 +230,7 @@ mod tests {
             indices: Indices::Triangles(tris),
             colors: None,
             sizes: None,
+            texture: None,
         }
     }
 
@@ -276,6 +277,7 @@ mod tests {
             indices: Indices::Points(vec![0, 1, 2]),
             colors: None,
             sizes: Some(vec![12.0, 12.0, 6.0]),
+            texture: None,
         };
         let (w, h) = (400.0, 400.0);
         let [sx, sy] = crate::camera::to_screen(&cam, w, h, [0.0; 3]).unwrap();

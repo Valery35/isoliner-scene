@@ -28,7 +28,7 @@ pub mod glb;
 mod meta;
 mod package;
 
-pub use glb::{Georef, Indices, Part};
+pub use glb::{Georef, Indices, Part, Texture};
 pub use meta::{Camera, Crs, FORMAT, FORMAT_POINTS, PartInfo, PartKind, SceneMeta};
 pub use package::{GLB_NAME, JSON_NAME, Package, read_package, write_package};
 

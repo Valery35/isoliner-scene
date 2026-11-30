@@ -7,7 +7,8 @@
 use serde::{Deserialize, Serialize};
 
 /// Наибольший номер формата пакета, который понимает крейт.
-pub const FORMAT: u32 = 2;
+pub const FORMAT: u32 = FORMAT_TEXTURES;
+pub const FORMAT_TEXTURES: u32 = 3;
 /// С этого формата в пакете бывают точки. Пакет без точек пишется
 /// форматом 1, как в модуле: наименьшим, которым он читается.
 pub const FORMAT_POINTS: u32 = 2;

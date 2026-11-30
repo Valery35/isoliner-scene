@@ -118,6 +118,33 @@ pub const SITE_APP: &str = "https://valery35.github.io/isoliner-scene/app/";
 /// Точка опроса в настоящих координатах.
 struct Probe {
     point: [f64; 3],
+    part: usize,
+}
+
+type VisibilityPoints = Option<Vec<([f64; 3], bool)>>;
+
+struct VisibilityUi {
+    antenna: f64,
+    radius: f64,
+    receiver: f64,
+    levels: u32,
+    slot: Option<usize>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pending: Option<std::sync::mpsc::Receiver<VisibilityPoints>>,
+}
+
+impl Default for VisibilityUi {
+    fn default() -> Self {
+        Self {
+            antenna: 10.0,
+            radius: 250.0,
+            receiver: 30.0,
+            levels: 3,
+            slot: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            pending: None,
+        }
+    }
 }
 
 /// Настройки записи кадров, как окно записи видео модуля: оборот
@@ -265,6 +292,7 @@ fn box_part(k: &BoxKey) -> Part {
         indices: scene_format::Indices::Lines(lines),
         colors: Some(colors),
         sizes: None,
+        texture: None,
     }
 }
 
@@ -298,6 +326,7 @@ pub struct SceneApp {
     /// Градиентный фон, как `state.bg_grad` окна модуля.
     gradient: bool,
     probe: Option<Probe>,
+    visibility: VisibilityUi,
     target: Option<Target>,
     tex: Option<egui::TextureId>,
     dirty: bool,
@@ -317,6 +346,9 @@ pub struct SceneApp {
     clip: ClipUi,
     /// Части до обрезки, по номерам строк. Есть - сцена обрезана.
     full: Option<Vec<Part>>,
+    /// Применённая обрезка и состояние крышек коридора.
+    applied_clip: Option<Clip>,
+    corridor_caps: bool,
     /// Вид по разрезу: начало и конец линии в плане. Есть - поворот
     /// заперт, на кадре шкалы отметок и глубин.
     section: Option<([f64; 2], [f64; 2])>,
@@ -409,6 +441,7 @@ impl SceneApp {
             spin: false,
             gradient: true,
             probe: None,
+            visibility: VisibilityUi::default(),
             target: None,
             tex: None,
             dirty: true,
@@ -422,6 +455,8 @@ impl SceneApp {
             ruler: None,
             clip: ClipUi::default(),
             full: None,
+            applied_clip: None,
+            corridor_caps: true,
             section: None,
             dark,
             marks: true,
@@ -594,6 +629,7 @@ impl SceneApp {
                 (false, true) => render::BG_PLAIN_DARK,
             },
             pixels_per_point: ppp,
+            section_front: self.section.is_some() && self.corridor_applied(),
         }
     }
 
@@ -1109,7 +1145,12 @@ impl SceneApp {
         self.scene = self
             .gpu
             .as_ref()
-            .map(|g| GpuScene::upload(&g.device, &pkg.parts, self.frame));
+            .map(|g| GpuScene::upload(&g.device, &g.queue, &pkg.parts, self.frame));
+        self.visibility.slot = None;
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.visibility.pending = None;
+        }
         // Оформление из пакета (короб линиями, подписи буквами из
         // отрезков) пакет несёт для других просмотрщиков. Окно строит
         // короб само по параметрам сцены, как окно модуля, поэтому
@@ -1132,6 +1173,7 @@ impl SceneApp {
         self.anim = None;
         self.probe = None;
         self.full = None;
+        self.applied_clip = None;
         self.section = None;
         self.dirty = true;
     }
@@ -1277,7 +1319,10 @@ impl SceneApp {
         };
         let part = box_part(&key);
         let slot = self.box_slot.filter(|&i| i < scene.parts.len());
-        match (GpuPart::upload(&gpu.device, &part, scene.frame), slot) {
+        match (
+            GpuPart::upload(&gpu.device, &gpu.queue, &part, scene.frame),
+            slot,
+        ) {
             (Some(mut p), Some(i)) => {
                 p.visible = key.opts.on;
                 scene.parts[i] = p;
@@ -1450,7 +1495,21 @@ impl SceneApp {
                 return;
             }
         };
-        let Some(pkg) = self.pkg.as_ref() else { return };
+        if self.cut_parts(&spec) {
+            self.applied_clip = Some(spec);
+        }
+    }
+
+    fn corridor_applied(&self) -> bool {
+        self.applied_clip
+            .as_ref()
+            .is_some_and(|clip| clip.side == Side::Corridor && !clip.lines.is_empty())
+    }
+
+    fn cut_parts(&mut self, spec: &Clip) -> bool {
+        let Some(pkg) = self.pkg.as_ref() else {
+            return false;
+        };
         let src = self.full.clone().unwrap_or_else(|| pkg.parts.clone());
         // оформление (короб, подписи) не режется: оно о всей сцене
         let cut: Vec<Part> = src
@@ -1460,7 +1519,7 @@ impl SceneApp {
                 if self.is_decor(i) {
                     p.clone()
                 } else {
-                    clip::clip_part(p, &spec)
+                    clip::clip_part_with_caps(p, spec, self.corridor_caps)
                 }
             })
             .collect();
@@ -1477,6 +1536,7 @@ impl SceneApp {
         );
         self.full = Some(src);
         self.set_parts(cut);
+        true
     }
 
     /// Часть - оформление сцены: короб, подписи.
@@ -1505,6 +1565,7 @@ impl SceneApp {
     /// Снять обрезку: вернуть части целиком.
     fn clear_clip(&mut self) {
         if let Some(full) = self.full.take() {
+            self.applied_clip = None;
             self.set_parts(full);
             self.status = self.t("Обрезка снята, сцена показана целиком.").to_string();
         }
@@ -1513,11 +1574,13 @@ impl SceneApp {
     /// Заменить части сцены, номера строк те же. Показ частей
     /// и кадр не меняются.
     fn set_parts(&mut self, parts: Vec<Part>) {
+        self.clear_visibility();
         if let (Some(gpu), Some(scene)) = (&self.gpu, self.scene.as_mut()) {
             for (old, part) in scene.parts.iter_mut().zip(&parts) {
-                match GpuPart::upload(&gpu.device, part, scene.frame) {
+                match GpuPart::upload(&gpu.device, &gpu.queue, part, scene.frame) {
                     Some(mut p) => {
                         p.visible = old.visible;
+                        p.section_front = old.section_front;
                         *old = p;
                     }
                     None => old.clear(),
@@ -1727,6 +1790,13 @@ impl SceneApp {
                 .enumerate()
                 .filter(|(i, _)| scene.parts.get(*i).is_some_and(|p| p.visible))
         };
+        if self.section.is_some() && self.corridor_applied() {
+            let front =
+                visible().filter(|(i, _)| scene.parts.get(*i).is_some_and(|p| p.section_front));
+            if let Some(hit) = mesh::raycast(front, &frame, o, d) {
+                return Some(hit);
+            }
+        }
         let body = mesh::raycast(visible(), &frame, o, d);
         // значок пробы: под курсором, если не закрыт телом ближе к глазу
         let mark = mesh::pick_point(visible(), &frame, &view, w, h, px, py, 4.0);
@@ -1816,7 +1886,177 @@ impl SceneApp {
             text.push_str(&fill(self.t("объём %s м3"), &[grouped(v, 1)]));
         }
         self.status = text;
-        self.probe = Some(Probe { point: p });
+        self.probe = Some(Probe {
+            point: p,
+            part: hit.part,
+        });
+    }
+
+    fn clear_visibility(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.visibility.pending = None;
+        }
+        if let Some(p) = self
+            .visibility
+            .slot
+            .and_then(|i| self.scene.as_mut()?.parts.get_mut(i))
+        {
+            p.clear();
+            self.dirty = true;
+        }
+    }
+
+    fn show_visibility(&mut self, points: VisibilityPoints) {
+        let Some(points) = points.filter(|p| !p.is_empty()) else {
+            self.status = self
+                .t("В заданном радиусе нет точек над поверхностью.")
+                .to_string();
+            return;
+        };
+        let count = points.iter().filter(|(_, seen)| *seen).count();
+        let part = Part {
+            name: self.t("Прямая радиовидимость").to_string(),
+            verts: points.iter().map(|(p, _)| *p).collect(),
+            indices: scene_format::Indices::Points((0..points.len() as u32).collect()),
+            colors: Some(
+                points
+                    .iter()
+                    .map(|(_, seen)| {
+                        if *seen {
+                            [0.06, 0.65, 0.24, 1.0]
+                        } else {
+                            [0.90, 0.22, 0.16, 1.0]
+                        }
+                    })
+                    .collect(),
+            ),
+            sizes: Some(vec![4.0; points.len()]),
+            texture: None,
+        };
+        if let (Some(gpu), Some(scene)) = (&self.gpu, &mut self.scene)
+            && let Some(p) = GpuPart::upload(&gpu.device, &gpu.queue, &part, scene.frame)
+        {
+            if let Some(slot) = self.visibility.slot.and_then(|i| scene.parts.get_mut(i)) {
+                *slot = p;
+            } else {
+                self.visibility.slot = Some(scene.parts.len());
+                scene.parts.push(p);
+            }
+            self.dirty = true;
+        }
+        self.status = fill(
+            self.t("Видимых точек: %s, закрытых рельефом: %s."),
+            &[count.to_string(), (points.len() - count).to_string()],
+        );
+    }
+
+    fn visibility_panel(&mut self, ui: &mut egui::Ui) {
+        let lang = self.lang;
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(pending) = &self.visibility.pending {
+            match pending.try_recv() {
+                Ok(points) => {
+                    self.visibility.pending = None;
+                    self.show_visibility(points);
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.visibility.pending = None;
+                    self.show_visibility(None);
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    // Обнаружить завершение и после первого кадра, который разбудил поток.
+                    ui.ctx()
+                        .request_repaint_after(std::time::Duration::from_millis(150));
+                }
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let busy = self.visibility.pending.is_some();
+        #[cfg(target_arch = "wasm32")]
+        let busy = false;
+        egui::CollapsingHeader::new(tr(lang, "Прямая радиовидимость")).show(ui, |ui| {
+            ui.label(tr(lang, "Щёлкните по рельефу, чтобы поставить передатчик."));
+            for (label, value) in [
+                (
+                    "Высота передатчика над рельефом, м",
+                    &mut self.visibility.antenna,
+                ),
+                ("Радиус расчёта, м", &mut self.visibility.radius),
+                (
+                    "Верхняя высота приёмников, м",
+                    &mut self.visibility.receiver,
+                ),
+            ] {
+                ui.horizontal(|ui| {
+                    ui.label(tr(lang, label));
+                    ui.add(egui::DragValue::new(value).range(0.1..=100_000.0));
+                });
+            }
+            ui.horizontal(|ui| {
+                ui.label(tr(lang, "Число уровней приёмников"));
+                ui.add(
+                    egui::DragValue::new(&mut self.visibility.levels)
+                        .range(1..=scene_core::visibility::MAX_RECEIVER_LEVELS),
+                );
+            });
+            ui.horizontal(|ui| {
+                let terrain = self.probe.as_ref().and_then(|p| {
+                    let part = self.pkg.as_ref()?.parts.get(p.part)?;
+                    matches!(part.indices, scene_format::Indices::Triangles(_))
+                        .then_some((part, [p.point[0], p.point[1]]))
+                });
+                if ui
+                    .add_enabled(
+                        terrain.is_some() && !busy,
+                        egui::Button::new(tr(lang, "Рассчитать")),
+                    )
+                    .clicked()
+                    && let Some((terrain, xy)) = terrain
+                {
+                    let (a, r, h, levels) = (
+                        self.visibility.antenna,
+                        self.visibility.radius,
+                        self.visibility.receiver,
+                        self.visibility.levels,
+                    );
+                    #[cfg(not(target_arch = "wasm32"))]
+                    {
+                        let terrain = terrain.clone();
+                        let (tx, rx) = std::sync::mpsc::channel();
+                        let context = ui.ctx().clone();
+                        if std::thread::Builder::new()
+                            .spawn(move || {
+                                let _ = tx.send(scene_core::visibility::sample(
+                                    &terrain, xy, a, r, h, levels,
+                                ));
+                                context.request_repaint();
+                            })
+                            .is_ok()
+                        {
+                            self.visibility.pending = Some(rx);
+                        } else {
+                            self.show_visibility(None);
+                        }
+                    }
+                    #[cfg(target_arch = "wasm32")]
+                    {
+                        let points = scene_core::visibility::sample(terrain, xy, a, r, h, levels);
+                        self.show_visibility(points);
+                    }
+                }
+                if busy {
+                    ui.spinner();
+                }
+                if ui
+                    .add_enabled(!busy, egui::Button::new(tr(lang, "Убрать точки")))
+                    .clicked()
+                {
+                    self.clear_visibility();
+                }
+            });
+            ui.label(tr(lang, "Зелёные точки видны, красные закрыты рельефом."));
+        });
     }
 
     /// Адрес страницы для ссылки: в браузере - своя страница, на диске -
@@ -1990,6 +2230,19 @@ impl SceneApp {
             self.ruler_panel(ui);
             ui.separator();
         }
+        self.visibility_panel(ui);
+        let corridor = self.corridor_applied();
+        if corridor
+            && ui
+                .checkbox(
+                    &mut self.corridor_caps,
+                    tr(lang, "Закрывать торцы коридора"),
+                )
+                .changed()
+            && let Some(spec) = self.applied_clip.clone()
+        {
+            self.cut_parts(&spec);
+        }
         ui.horizontal(|ui| {
             ui.strong(self.t("Части"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -2052,6 +2305,16 @@ impl SceneApp {
                             ui.weak(note);
                         });
                     });
+                    if corridor
+                        && self.section.is_some()
+                        && !p.points
+                        && !p.lines
+                        && ui
+                            .checkbox(&mut p.section_front, tr(lang, "Поверх модели в разрезе"))
+                            .changed()
+                    {
+                        self.dirty = true;
+                    }
                 }
             });
         // запись видео идёт или склеивается - её видно и можно прервать
@@ -2425,6 +2688,7 @@ impl SceneApp {
                 if self.section.is_some() {
                     self.section = None;
                     self.status.clear();
+                    self.dirty = true;
                 } else {
                     self.section_view(w, h);
                 }

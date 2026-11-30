@@ -116,7 +116,7 @@ mod tests {
     }
 
     fn catalog() -> Catalog {
-        tool_spec::parse_catalog(include_bytes!("../../../fixtures/tools.json")).unwrap()
+        crate::product::tool_catalog(crate::TOOLS_JSON).unwrap()
     }
 
     fn manifest() -> J {
@@ -131,7 +131,7 @@ mod tests {
     fn manifest_tools_follow_tools_json() {
         use crate::product::OPTIONS;
         use crate::product::ribbon::{COMMANDS, TAB};
-        let kit = rustgis_kit::Catalog::parse(crate::TOOLS_JSON).unwrap();
+        let kit = crate::product::kit_catalog(crate::TOOLS_JSON).unwrap();
         let (tools, mut ru) = rustgis_kit::manifest::tools_section(&kit, &OPTIONS);
         let (tab, tab_ru) =
             rustgis_kit::manifest::tab_section(&TAB, &kit, &OPTIONS, COMMANDS).unwrap();
@@ -880,6 +880,34 @@ mod tests {
     #[test]
     fn density_3d_through_rustgis() {
         runs_through_rustgis("density_3d");
+    }
+
+    #[test]
+    fn density_uses_point_elevations_from_a_rustgis_field() {
+        let layer = json!({"type": "FeatureCollection", "features": [
+            {"type": "Feature", "properties": {"height_m": 0},
+             "geometry": {"type": "Point", "coordinates": [57.0, 56.0]}},
+            {"type": "Feature", "properties": {"height_m": 15},
+             "geometry": {"type": "Point", "coordinates": [57.0002, 56.0002]}},
+            {"type": "Feature", "properties": {"height_m": null},
+             "geometry": {"type": "Point", "coordinates": [57.0004, 56.0004]}}
+        ]});
+        let req = json!({"kind": "tool", "id": "density-3d", "lang": "en",
+            "params": {"input": "Samples", "z_field": "height_m",
+                       "cell_xy": 5, "cell_z": 5, "output_cells": true},
+            "layers": {"Samples": layer}});
+        let got = run_t(&req, &catalog(), Lang::En);
+        let cells = got["ok"]["layers"][0]["geojson"]["features"].as_array();
+        assert!(cells.is_some(), "{got}");
+        let cells = cells.unwrap();
+        assert_eq!(cells.len(), 2, "{got}");
+        let messages = &got["ok"]["messages"];
+        assert!(
+            messages
+                .to_string()
+                .contains("Skipped features with missing or invalid elevations: 1"),
+            "{got}"
+        );
     }
 
     #[test]

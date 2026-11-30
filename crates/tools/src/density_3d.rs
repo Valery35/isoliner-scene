@@ -48,6 +48,10 @@ pub fn run(
     let which = if which < METRIC.len() { which } else { 0 };
     let metric = METRIC[which];
     let attr = field(values, "ATTR");
+    let z_field = field(values, "Z_FIELD");
+    if !z_field.is_empty() && !matches!(kind, Kind::Point) {
+        return Err(err("Поле высоты применяется только к точкам.", vec![]));
+    }
     if matches!(metric, "sum" | "mean") && attr.is_empty() {
         return Err(err("Для суммы и среднего нужен атрибут.", vec![]));
     }
@@ -66,7 +70,7 @@ pub fn run(
         if report.canceled() {
             break;
         }
-        let parts: Vec<Vec<[f64; 3]>> = item
+        let mut parts: Vec<Vec<[f64; 3]>> = item
             .parts
             .iter()
             .filter(|p| !p.is_empty())
@@ -74,6 +78,15 @@ pub fn run(
             .collect();
         if parts.is_empty() {
             continue;
+        }
+        if !z_field.is_empty() {
+            let Some(z) = attr_number(item.attrs.get(&z_field).filter(|v| !v.is_boolean())) else {
+                n_flat += 1;
+                continue;
+            };
+            for point in parts.iter_mut().flatten() {
+                point[2] = z;
+            }
         }
         if !parts
             .iter()
@@ -92,13 +105,21 @@ pub fn run(
     }
     if n_flat > 0 {
         report.warn(Message::new(
-            "Объектов без высоты: %d, они пропущены. Плотности в объёме нужна Z у каждой вершины.",
+            if z_field.is_empty() {
+                "Объектов без высоты: %d, они пропущены. Плотности в объёме нужна Z у каждой вершины."
+            } else {
+                "Пропущено объектов с отсутствующей или неверной отметкой: %d."
+            },
             vec![n_flat.into()],
         ));
     }
     if objs.is_empty() {
         return Err(err(
-            "Объектов с высотой не нашлось: у геометрии должна быть Z.",
+            if z_field.is_empty() {
+                "Объектов с высотой не нашлось: у геометрии должна быть Z."
+            } else {
+                "В выбранном поле нет пригодных высот точек."
+            },
             vec![],
         ));
     }

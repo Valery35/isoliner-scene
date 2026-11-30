@@ -79,7 +79,7 @@ fn main() -> ExitCode {
         eprintln!("Isoliner3D для RustGIS. Запуск: isoliner-rustgis rustgis-plugin");
         return ExitCode::from(2);
     }
-    let catalog = match tool_spec::parse_catalog(TOOLS_JSON) {
+    let catalog = match product::tool_catalog(TOOLS_JSON) {
         Ok(c) => c,
         Err(e) => {
             eprintln!("tools.json: {e}");

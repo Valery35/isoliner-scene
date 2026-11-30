@@ -39,6 +39,8 @@ struct U {
 @group(0) @binding(0) var<uniform> u: U;
 @group(1) @binding(0) var shadow_map: texture_depth_2d;
 @group(1) @binding(1) var shadow_cmp: sampler_comparison;
+@group(2) @binding(0) var raster: texture_2d<f32>;
+@group(2) @binding(1) var raster_sampler: sampler;
 
 // Карта теней: глубина тел со стороны Солнца.
 @vertex
@@ -70,16 +72,24 @@ struct VsOut {
     @builtin(position) pos: vec4<f32>,
     @location(0) color: vec4<f32>,
     @location(1) world: vec3<f32>,
+    @location(2) uv: vec2<f32>,
 };
 
 @vertex
-fn vs(@location(0) p: vec3<f32>, @location(1) c: vec4<f32>) -> VsOut {
+fn vs(@location(0) p: vec3<f32>, @location(1) c: vec4<f32>, @location(2) uv: vec2<f32>) -> VsOut {
     let w = vec3<f32>(p.x, p.y, p.z * u.params.x);
     var out: VsOut;
     out.pos = u.view_proj * vec4<f32>(w, 1.0);
     out.color = c;
     out.world = w;
+    out.uv = uv;
     return out;
+}
+
+@fragment
+fn fs_raster(v: VsOut) -> @location(0) vec4<f32> {
+    let color = textureSample(raster, raster_sampler, v.uv) * v.color;
+    return vec4<f32>(color.rgb, color.a * u.params.y);
 }
 
 // Мягкий свет окна модуля (lights.soft_shader): три источника,

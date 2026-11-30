@@ -7,7 +7,7 @@
 use std::io::{Cursor, Read, Write};
 
 use crate::glb::{self, Georef, Part};
-use crate::meta::{FORMAT, FORMAT_POINTS, PartInfo, PartKind, SceneMeta};
+use crate::meta::{FORMAT, FORMAT_POINTS, FORMAT_TEXTURES, PartInfo, PartKind, SceneMeta};
 use crate::{Error, MAX_ENTRY};
 
 pub const GLB_NAME: &str = "scene.glb";
@@ -96,7 +96,9 @@ pub fn write_package(pkg: &Package) -> Result<Vec<u8>, Error> {
     meta.origin = glb::georef_origin(&pkg.parts, 1000.0);
     meta.parts = describe(&pkg.parts, &pkg.meta.parts);
     // наименьший формат, которым пакет читается, как в модуле
-    meta.format = if meta.parts.iter().any(|p| p.kind == PartKind::Points) {
+    meta.format = if pkg.parts.iter().any(|p| p.texture.is_some()) {
+        FORMAT_TEXTURES
+    } else if meta.parts.iter().any(|p| p.kind == PartKind::Points) {
         FORMAT_POINTS
     } else {
         1

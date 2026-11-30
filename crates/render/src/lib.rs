@@ -77,6 +77,7 @@ pub struct Background {
 struct Vertex {
     pos: [f32; 3],
     color: [f32; 4],
+    uv: [f32; 2],
 }
 
 /// Точка-значок: положение, цвет, размер в пикселях экрана.
@@ -177,6 +178,8 @@ pub struct GpuPart {
     pub points: bool,
     pub transparent: bool,
     pub visible: bool,
+    /// Рисовать часть поверх сцены в режиме разреза.
+    pub section_front: bool,
     /// Середина части в координатах сцены без преувеличения.
     pub center: [f64; 3],
     /// Охват части там же: по нему ставится карта теней.
@@ -185,6 +188,7 @@ pub struct GpuPart {
     vbuf: wgpu::Buffer,
     /// У точек номеров нет: точка - один экземпляр квадрата.
     ibuf: Option<wgpu::Buffer>,
+    raster: Option<wgpu::BindGroup>,
     count: u32,
 }
 
@@ -195,13 +199,117 @@ pub struct GpuScene {
     pub frame: Frame,
 }
 
+fn raster_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("растр профиля"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
+        ],
+    })
+}
+
+fn upload_raster(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    png: &[u8],
+) -> Option<wgpu::BindGroup> {
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(png));
+    decoder.set_transformations(png::Transformations::normalize_to_color8());
+    let mut reader = decoder.read_info().ok()?;
+    let (width, height) = (reader.info().width, reader.info().height);
+    let max = device.limits().max_texture_dimension_2d;
+    let pixels = width.checked_mul(height)?;
+    if width > max || height > max || pixels > 16_777_216 {
+        return None;
+    }
+    let mut data = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut data).ok()?;
+    let data = &data[..info.buffer_size()];
+    let rgba: Vec<u8> = match info.color_type {
+        png::ColorType::Rgba => data.to_vec(),
+        png::ColorType::Rgb => data
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .flat_map(|p| [p[0], p[1], p[2], 255])
+            .collect(),
+        png::ColorType::Grayscale => data.iter().flat_map(|&p| [p, p, p, 255]).collect(),
+        png::ColorType::GrayscaleAlpha => data
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .flat_map(|p| [p[0], p[0], p[0], p[1]])
+            .collect(),
+        png::ColorType::Indexed => return None,
+    };
+    let texture = device.create_texture_with_data(
+        queue,
+        &wgpu::TextureDescriptor {
+            label: Some("растр профиля"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: COLOR_FORMAT,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        },
+        wgpu::util::TextureDataOrder::LayerMajor,
+        &rgba,
+    );
+    let view = texture.create_view(&Default::default());
+    let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+        mag_filter: wgpu::FilterMode::Linear,
+        min_filter: wgpu::FilterMode::Linear,
+        ..Default::default()
+    });
+    Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("растр профиля"),
+        layout: &raster_layout(device),
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::Sampler(&sampler),
+            },
+        ],
+    }))
+}
+
 impl GpuScene {
     /// Выгрузить части. Вершины сдвигаются на центр `frame`
     /// в double и только потом сводятся к float32.
-    pub fn upload(device: &wgpu::Device, parts: &[Part], frame: Frame) -> Self {
+    pub fn upload(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        parts: &[Part],
+        frame: Frame,
+    ) -> Self {
         let out = parts
             .iter()
-            .filter_map(|p| GpuPart::upload(device, p, frame))
+            .filter_map(|p| GpuPart::upload(device, queue, p, frame))
             .collect();
         Self { parts: out, frame }
     }
@@ -209,13 +317,22 @@ impl GpuScene {
 
 impl GpuPart {
     /// Выгрузить одну часть. Пустая часть - None.
-    pub fn upload(device: &wgpu::Device, part: &Part, frame: Frame) -> Option<Self> {
+    pub fn upload(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        part: &Part,
+        frame: Frame,
+    ) -> Option<Self> {
         if part.verts.is_empty() || part.indices.is_empty() {
             return None;
         }
         if let Indices::Points(idx) = &part.indices {
             return Some(upload_points(device, part, idx, frame));
         }
+        let raster = part
+            .texture
+            .as_ref()
+            .and_then(|t| upload_raster(device, queue, &t.png));
         let mut sum = [0.0f64; 3];
         let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
         let verts: Vec<Vertex> = part
@@ -233,10 +350,20 @@ impl GpuPart {
                     .colors
                     .as_ref()
                     .and_then(|c| c.get(i).copied())
-                    .unwrap_or(DEFAULT_COLOR);
+                    .unwrap_or(if raster.is_some() {
+                        [1.0; 4]
+                    } else {
+                        DEFAULT_COLOR
+                    });
                 Vertex {
                     pos: [p[0] as f32, p[1] as f32, p[2] as f32],
                     color,
+                    uv: part
+                        .texture
+                        .as_ref()
+                        .and_then(|t| t.uv.get(i))
+                        .copied()
+                        .unwrap_or_default(),
                 }
             })
             .collect();
@@ -246,10 +373,11 @@ impl GpuPart {
             Indices::Lines(l) => (l.iter().flatten().copied().collect(), true),
             Indices::Points(_) => return None,
         };
-        let transparent = part
-            .colors
-            .as_ref()
-            .is_some_and(|c| c.iter().any(|c| c[3] < 0.999));
+        let transparent = raster.is_some()
+            || part
+                .colors
+                .as_ref()
+                .is_some_and(|c| c.iter().any(|c| c[3] < 0.999));
         let vbuf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("вершины части"),
             contents: bytemuck::cast_slice(&verts),
@@ -266,11 +394,13 @@ impl GpuPart {
             points: false,
             transparent,
             visible: true,
+            section_front: false,
             center: [sum[0] / n, sum[1] / n, sum[2] / n],
             lo,
             hi,
             vbuf,
             ibuf: Some(ibuf),
+            raster,
             count: flat.len() as u32,
         })
     }
@@ -327,11 +457,13 @@ fn upload_points(device: &wgpu::Device, part: &Part, idx: &[u32], frame: Frame) 
         points: true,
         transparent: marks.iter().any(|m| m.color[3] < 0.999),
         visible: true,
+        section_front: false,
         center: [sum[0] / n, sum[1] / n, sum[2] / n],
         lo,
         hi,
         vbuf,
         ibuf: None,
+        raster: None,
         count: marks.len() as u32,
     }
 }
@@ -430,6 +562,8 @@ pub struct Look {
     /// Пикселей кадра на пиксель значка: размер точки в пакете задан
     /// в пикселях экрана окна QGIS.
     pub pixels_per_point: f32,
+    /// Приоритет выбранных оболочек в поперечном виде коридора.
+    pub section_front: bool,
 }
 
 /// Конвейеры и общие буферы.
@@ -438,6 +572,7 @@ pub struct Renderer {
     points: wgpu::RenderPipeline,
     mesh_solid: wgpu::RenderPipeline,
     mesh_blend: wgpu::RenderPipeline,
+    mesh_raster: wgpu::RenderPipeline,
     lines: wgpu::RenderPipeline,
     uniforms: wgpu::Buffer,
     bind: wgpu::BindGroup,
@@ -559,7 +694,16 @@ impl Renderer {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x4];
+        let raster_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("растр профиля"),
+            bind_group_layouts: &[
+                Some(&layout),
+                Some(&shadow_layout),
+                Some(&raster_layout(device)),
+            ],
+            immediate_size: 0,
+        });
+        let attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x4, 2 => Float32x2];
         let buffers = [Some(wgpu::VertexBufferLayout {
             array_stride: std::mem::size_of::<Vertex>() as u64,
             step_mode: wgpu::VertexStepMode::Vertex,
@@ -568,7 +712,7 @@ impl Renderer {
         let make = |label: &str, fs: &str, topo, blend: bool, write: bool| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
-                layout: Some(&pl),
+                layout: Some(if fs == "fs_raster" { &raster_pl } else { &pl }),
                 vertex: wgpu::VertexState {
                     module: &shader,
                     entry_point: Some("vs"),
@@ -730,6 +874,13 @@ impl Renderer {
                 true,
                 false,
             ),
+            mesh_raster: make(
+                "растр профиля",
+                "fs_raster",
+                wgpu::PrimitiveTopology::TriangleList,
+                true,
+                false,
+            ),
             lines: make(
                 "линии",
                 "fs_line",
@@ -776,7 +927,7 @@ impl Renderer {
         let casters: Vec<&GpuPart> = scene
             .parts
             .iter()
-            .filter(|p| p.visible && !p.lines && !p.points && p.count > 0)
+            .filter(|p| p.visible && !p.lines && !p.points && p.count > 0 && p.raster.is_none())
             .collect();
         let vex = look.vex;
         let bounds = casters.iter().fold(None, |acc: Option<(DVec3, DVec3)>, p| {
@@ -846,6 +997,11 @@ impl Renderer {
             })
             .collect();
         soft.sort_by(|a, b| dist(b).total_cmp(&dist(a)));
+        let in_front = |p: &GpuPart| look.section_front && p.section_front;
+        let overlay = scene
+            .parts
+            .iter()
+            .any(|p| p.visible && !p.lines && !p.points && p.count > 0 && in_front(p));
 
         let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("кадр"),
@@ -879,17 +1035,31 @@ impl Renderer {
                 }
             }
         }
-        {
+        for front in [false, true] {
+            if front && !overlay {
+                break;
+            }
+            // Для выбранных оболочек заново считаем глубину. Они
+            // перекрывают модель, но сохраняют порядок своих граней.
+            let last = front || !overlay;
             let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("сцена"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: target.msaa_view.as_ref().unwrap_or(&target.color_view),
                     depth_slice: None,
-                    resolve_target: target.msaa_view.as_ref().map(|_| &target.color_view),
+                    resolve_target: target
+                        .msaa_view
+                        .as_ref()
+                        .filter(|_| last)
+                        .map(|_| &target.color_view),
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::WHITE),
+                        load: if front {
+                            wgpu::LoadOp::Load
+                        } else {
+                            wgpu::LoadOp::Clear(wgpu::Color::WHITE)
+                        },
                         // без сглаживания кадр пишется прямо в текстуру
-                        store: if target.msaa_view.is_some() {
+                        store: if last && target.msaa_view.is_some() {
                             wgpu::StoreOp::Discard
                         } else {
                             wgpu::StoreOp::Store
@@ -910,8 +1080,10 @@ impl Renderer {
             });
             pass.set_bind_group(0, &self.bind, &[]);
             pass.set_bind_group(1, &self.shadow_bind, &[]);
-            pass.set_pipeline(&self.background);
-            pass.draw(0..3, 0..1);
+            if !front {
+                pass.set_pipeline(&self.background);
+                pass.draw(0..3, 0..1);
+            }
             let draw = |pass: &mut wgpu::RenderPass<'_>, p: &GpuPart| {
                 pass.set_vertex_buffer(0, p.vbuf.slice(..));
                 match &p.ibuf {
@@ -924,22 +1096,34 @@ impl Renderer {
             };
             pass.set_pipeline(&self.mesh_solid);
             for p in scene.parts.iter().filter(|p| {
-                p.visible && !p.lines && !p.points && !p.transparent && look.opacity >= 0.999
+                p.visible
+                    && !p.lines
+                    && !p.points
+                    && !p.transparent
+                    && look.opacity >= 0.999
+                    && in_front(p) == front
             }) {
                 draw(&mut pass, p);
             }
             // точки - после тел и до прозрачных: значок пробы виден
             // сквозь полупрозрачный пласт, как в окне модуля
-            pass.set_pipeline(&self.points);
-            for p in scene.parts.iter().filter(|p| p.visible && p.points) {
-                draw(&mut pass, p);
+            if !front {
+                pass.set_pipeline(&self.points);
+                for p in scene.parts.iter().filter(|p| p.visible && p.points) {
+                    draw(&mut pass, p);
+                }
+                pass.set_pipeline(&self.lines);
+                for p in scene.parts.iter().filter(|p| p.visible && p.lines) {
+                    draw(&mut pass, p);
+                }
             }
-            pass.set_pipeline(&self.lines);
-            for p in scene.parts.iter().filter(|p| p.visible && p.lines) {
-                draw(&mut pass, p);
-            }
-            pass.set_pipeline(&self.mesh_blend);
-            for p in soft {
+            for p in soft.iter().copied().filter(|p| in_front(p) == front) {
+                if let Some(raster) = &p.raster {
+                    pass.set_pipeline(&self.mesh_raster);
+                    pass.set_bind_group(2, raster, &[]);
+                } else {
+                    pass.set_pipeline(&self.mesh_blend);
+                }
                 draw(&mut pass, p);
             }
         }

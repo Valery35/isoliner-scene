@@ -44,6 +44,39 @@ pub const OPTIONS: Options = Options {
     xy_tables: &[("desurvey_holes", "COLLARS")],
 };
 
+/// Поля адаптера RustGIS поверх описаний QGIS.
+fn rustgis_tools(tools_json: &[u8]) -> Result<Vec<u8>, String> {
+    let mut catalog: J = serde_json::from_slice(tools_json).map_err(|e| e.to_string())?;
+    if let Some(params) = catalog
+        .get_mut("tools")
+        .and_then(J::as_array_mut)
+        .and_then(|tools| tools.iter_mut().find(|tool| tool["name"] == "density_3d"))
+        .and_then(|tool| tool.get_mut("params"))
+        .and_then(J::as_array_mut)
+        && !params.iter().any(|param| param["key"] == "Z_FIELD")
+    {
+        let param = json!({
+            "key": "Z_FIELD", "kind": "field", "parent": "INPUT",
+            "numeric": true, "optional": true,
+            "label": {"ru": "Поле высоты точек (м)", "en": "Point elevation field (m)"},
+            "hint": {
+                "ru": "Числовая отметка для каждой точки. Если поле пустое, используется Z геометрии.",
+                "en": "Numeric elevation for each point. Leave the field unset to use geometry Z."
+            }
+        });
+        params.insert(1.min(params.len()), param);
+    }
+    serde_json::to_vec(&catalog).map_err(|e| e.to_string())
+}
+
+pub fn kit_catalog(tools_json: &[u8]) -> Result<rustgis_kit::Catalog, String> {
+    rustgis_kit::Catalog::parse(rustgis_tools(tools_json)?)
+}
+
+pub fn tool_catalog(tools_json: &[u8]) -> Result<tool_spec::Catalog, String> {
+    tool_spec::parse_catalog(&rustgis_tools(tools_json)?)
+}
+
 /// Своя вкладка ленты RustGIS для plugin.json. Манифест собирает тест
 /// (`ISOLINER_MANIFEST=1`), поэтому вкладка есть только в тестовой сборке.
 #[cfg(test)]
@@ -181,7 +214,7 @@ impl<'a> Isoliner<'a> {
     pub fn new(ctx: Context<'a>, tools_json: &[u8]) -> Result<Self, String> {
         Ok(Self {
             ctx,
-            kit: rustgis_kit::Catalog::parse(tools_json)?,
+            kit: kit_catalog(tools_json)?,
             window_open: rustgis_kit::window::window_open_for,
         })
     }
@@ -232,7 +265,7 @@ impl Product for Isoliner<'_> {
         else {
             return Err(Failure::Run(t.name.clone()));
         };
-        let values = convert::values(tool, values).map_err(|key| {
+        let args = convert::values(tool, values).map_err(|key| {
             let label = tool
                 .param(&key)
                 .map_or(key.clone(), |p| p.label.get(lang).to_string());
@@ -242,12 +275,12 @@ impl Product for Isoliner<'_> {
                 &[Arg::Text(label)],
             ))
         })?;
-        let wrong = tool.check(&values, lang);
+        let wrong = tool.check(&args, lang);
         if !wrong.is_empty() {
             return Err(Failure::Values(wrong.join(", ")));
         }
         let mut report = VecReport::default();
-        let result = run(&values, &mut report);
+        let result = run(&args, &mut report);
         let messages: Vec<String> = report
             .lines
             .iter()
@@ -315,7 +348,7 @@ mod tests {
     static SCENE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     fn catalog() -> tool_spec::Catalog {
-        tool_spec::parse_catalog(crate::TOOLS_JSON).unwrap()
+        tool_catalog(crate::TOOLS_JSON).unwrap()
     }
 
     /// Строки вывода расширения.

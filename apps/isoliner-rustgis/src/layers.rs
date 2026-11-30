@@ -115,10 +115,18 @@ impl Acc {
     }
 
     /// Полигон: треугольник с высотой - грань тела, иначе контуры.
-    fn polygon(&mut self, rings: &[Vec<[f64; 3]>]) {
-        if let [outer] = rings {
+    fn polygon(&mut self, coordinates: &J) {
+        let Some(raw_rings) = coordinates.as_array() else {
+            return;
+        };
+        let rings: Vec<_> = raw_rings.iter().map(ring).collect();
+        if let ([outer], [raw_outer]) = (rings.as_slice(), raw_rings.as_slice()) {
             let tri = outer.len() == 4 && outer.first() == outer.last();
-            let has_z = outer.iter().any(|p| p[2] != 0.0);
+            let has_z = raw_outer.as_array().is_some_and(|positions| {
+                positions
+                    .iter()
+                    .any(|p| p[2].is_number() && point(p).is_some())
+            });
             if tri && has_z {
                 let (v, idx) = &mut self.mesh;
                 let base = v.len() as u32;
@@ -128,30 +136,25 @@ impl Acc {
             }
         }
         for r in rings {
-            self.line(r, true);
+            self.line(&r, true);
         }
     }
 
     fn geometry(&mut self, g: &J) {
         let c = &g["coordinates"];
-        let rings = |v: &J| -> Vec<Vec<[f64; 3]>> {
-            v.as_array()
-                .map(|a| a.iter().map(ring).collect())
-                .unwrap_or_default()
-        };
         match g["type"].as_str().unwrap_or("") {
             "Point" => self.pts.extend(point(c)),
             "MultiPoint" => self.pts.extend(ring(c)),
             "LineString" => self.line(&ring(c), false),
             "MultiLineString" => {
-                for l in rings(c) {
-                    self.line(&l, false);
+                for l in c.as_array().into_iter().flatten() {
+                    self.line(&ring(l), false);
                 }
             }
-            "Polygon" => self.polygon(&rings(c)),
+            "Polygon" => self.polygon(c),
             "MultiPolygon" => {
                 for p in c.as_array().into_iter().flatten() {
-                    self.polygon(&rings(p));
+                    self.polygon(p);
                 }
             }
             "GeometryCollection" => {
@@ -198,6 +201,7 @@ fn parts_with(layers: &[(String, J)], to_m: &dyn Fn(f64, f64) -> [f64; 2]) -> Ve
                 indices,
                 colors: Some(vec![color; n]),
                 sizes: None,
+                texture: None,
             });
         };
         push(acc.mesh.0, Indices::Triangles(acc.mesh.1));
@@ -249,6 +253,25 @@ fn wrap(parts: Vec<Part>, title: &str, authid: &str) -> Option<Package> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn zero_height_face_survives_package_round_trip() {
+        let fc = json!({"type": "FeatureCollection", "features": [
+            {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [
+                [[500000, 6200000, 0], [500010, 6200000, 0], [500000, 6200010, 0], [500000, 6200000, 0]]
+            ]}},
+            {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [
+                [[500020, 6200000], [500030, 6200000], [500020, 6200010], [500020, 6200000]]
+            ]}}
+        ]});
+        let pkg = package_native(&[("Треугольники".into(), fc)], "Проект", "EPSG:32640").unwrap();
+        let bytes = scene_format::write_package(&pkg).unwrap();
+        let back = scene_format::read_package(&bytes).unwrap();
+        assert_eq!(back.parts.len(), 2);
+        assert!(matches!(back.parts[0].indices, Indices::Triangles(ref t) if t.len() == 1));
+        assert!(back.parts[0].verts.iter().all(|p| p[2] == 0.0));
+        assert!(matches!(back.parts[1].indices, Indices::Lines(ref l) if l.len() == 3));
+    }
 
     /// Слой с телом-треугольником, линией и точкой: три части, метры
     /// зоны UTM, высоты сохраняются; пакет пишется и читается.
