@@ -27,6 +27,7 @@ mod manual;
 mod plugin;
 mod product;
 mod rgtools;
+mod surface_file;
 
 use std::ffi::OsString;
 use std::path::Path;

@@ -16,6 +16,56 @@ pub fn lang_of(code: Option<&str>) -> Lang {
 }
 
 pub const TABLE: &[(&str, &str)] = &[
+    ("Тело из поверхности", "Body from a surface"),
+    (
+        "Укажите пакет исходной поверхности.",
+        "Select the surface scene package.",
+    ),
+    (
+        "Пакет поверхности больше 512 МиБ.",
+        "The surface package exceeds 512 MiB.",
+    ),
+    (
+        "В пакете нужна одна треугольная поверхность.",
+        "The package must contain one triangulated surface.",
+    ),
+    (
+        "Нужна система координат в метрах.",
+        "The coordinate system must use metres.",
+    ),
+    ("Пакет результата: %s", "Result package: %s"),
+    (
+        "Объём тела %.3f м3, площадь в плане %.3f м2.",
+        "Body volume %.3f m3, plan area %.3f m2.",
+    ),
+    (
+        "В поверхности нет треугольников.",
+        "The surface has no triangles.",
+    ),
+    (
+        "Некорректная геометрия поверхности.",
+        "Invalid surface geometry.",
+    ),
+    (
+        "Отметка дна должна быть ниже всех вершин поверхности.",
+        "The base must be below all surface vertices.",
+    ),
+    (
+        "В одной точке плана несколько отметок поверхности.",
+        "A plan position has more than one surface elevation.",
+    ),
+    (
+        "Есть треугольники без площади в плане.",
+        "Some triangles have zero plan area.",
+    ),
+    (
+        "Грани поверхности повторяются или перекрываются по ребру.",
+        "Surface faces are duplicated or overlap along an edge.",
+    ),
+    (
+        "Рёбра поверхности не образуют замкнутые контуры.",
+        "The surface edges do not form closed outlines.",
+    ),
     (
         "Isoliner3D: команды «%s» нет.",
         "Isoliner3D: no command '%s'.",

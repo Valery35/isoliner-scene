@@ -132,7 +132,7 @@ mod tests {
         use crate::product::OPTIONS;
         use crate::product::ribbon::{COMMANDS, TAB};
         let kit = crate::product::kit_catalog(crate::TOOLS_JSON).unwrap();
-        let (tools, mut ru) = rustgis_kit::manifest::tools_section(&kit, &OPTIONS);
+        let (tools, mut ru) = crate::product::ribbon::tools_section(&kit);
         let (tab, tab_ru) =
             rustgis_kit::manifest::tab_section(&TAB, &kit, &OPTIONS, COMMANDS).unwrap();
         ru.extend(tab_ru);
@@ -146,17 +146,23 @@ mod tests {
         }
         assert_eq!(m["tools"], json!(tools), "plugin.json: ISOLINER_MANIFEST=1");
         assert_eq!(m["tab"], tab, "plugin.json: ISOLINER_MANIFEST=1");
-        // во вкладке все десять инструментов, каждый по разу
         let text = tab.to_string();
+        assert!(!text.contains("tool:"), "расчёты доступны из общей панели");
+        assert_eq!(tools.len(), OPTIONS.offered.len());
         for name in OPTIONS.offered {
-            let id = format!("\"tool:{}\"", name.replace('_', "-"));
-            assert_eq!(text.matches(&id).count(), 1, "{id}");
+            let id = name.replace('_', "-");
+            assert_eq!(
+                tools.iter().filter(|tool| tool["id"] == id).count(),
+                1,
+                "{id}"
+            );
         }
         for (k, v) in &ru {
             assert_eq!(&m["i18n"]["ru"][k], v, "нет перевода: {k}");
         }
         // правила RustGIS: имена, число полей, пункты списков
         for t in &tools {
+            assert_eq!(t["toolbox"].as_str().unwrap().split(" › ").count(), 3);
             let id = t["id"].as_str().unwrap();
             assert!(
                 id.chars()

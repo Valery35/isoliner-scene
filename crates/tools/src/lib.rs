@@ -38,6 +38,7 @@ pub mod fill_volume;
 pub mod hole_intervals;
 pub mod select_by_shell;
 pub mod shell;
+pub mod surface_to_body;
 pub mod sweep;
 pub mod sweep_body;
 pub mod voxel;

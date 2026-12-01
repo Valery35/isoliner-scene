@@ -31,6 +31,7 @@ pub const OPTIONS: Options = Options {
     offered: &[
         "sweep_body",
         "contour_crown",
+        "surface_to_body",
         "bench_report",
         "density_3d",
         "desurvey_holes",
@@ -70,7 +71,27 @@ fn rustgis_tools(tools_json: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 pub fn kit_catalog(tools_json: &[u8]) -> Result<rustgis_kit::Catalog, String> {
-    rustgis_kit::Catalog::parse(rustgis_tools(tools_json)?)
+    let mut catalog: J =
+        serde_json::from_slice(&rustgis_tools(tools_json)?).map_err(|e| e.to_string())?;
+    if let Some(tool) = catalog["tools"].as_array_mut().and_then(|tools| {
+        tools
+            .iter_mut()
+            .find(|tool| tool["name"] == "surface_to_body")
+    }) {
+        tool["help"] = json!({
+            "ru": "Замыкает треугольную поверхность из пакета сцены вертикальными стенками и горизонтальным дном. Результат — пакет сцены и таблица с объёмом.",
+            "en": "Closes a triangulated surface from a scene package with vertical walls and a flat base. Returns a scene package and a volume table."
+        });
+        if let Some(input) = tool["params"]
+            .as_array_mut()
+            .and_then(|params| params.iter_mut().find(|param| param["key"] == "INPUT"))
+        {
+            *input = json!({"key": "SCENE", "kind": "file", "extensions": ["i3dscene"],
+             "label": {"ru": "Пакет исходной поверхности", "en": "Surface scene package"},
+             "hint": {"ru": "Пакет с одной треугольной поверхностью в метрах.", "en": "A package containing one triangulated surface in metres."}});
+        }
+    }
+    rustgis_kit::Catalog::parse(serde_json::to_vec(&catalog).map_err(|e| e.to_string())?)
 }
 
 pub fn tool_catalog(tools_json: &[u8]) -> Result<tool_spec::Catalog, String> {
@@ -81,80 +102,67 @@ pub fn tool_catalog(tools_json: &[u8]) -> Result<tool_spec::Catalog, String> {
 /// (`ISOLINER_MANIFEST=1`), поэтому вкладка есть только в тестовой сборке.
 #[cfg(test)]
 pub mod ribbon {
-    use rustgis_kit::manifest::{Group, Item, Label, Layout, Menu, Tab};
+    use super::{J, json};
+    use rustgis_kit::manifest::{Group, Item, Label, Layout, Tab};
 
     const fn l(en: &'static str, ru: &'static str) -> Label {
         Label { en, ru }
     }
 
-    const fn menu(label: Label, icon: &'static str, items: &'static [Item]) -> Menu {
-        Menu {
-            label,
-            icon: Some(icon),
-            help: None,
-            layout: None,
-            items,
-        }
-    }
-
-    static BODIES: Menu = menu(
-        l("Bodies", "Тела"),
-        "polygon_tool",
-        &[Item::Tool("sweep_body"), Item::Tool("contour_crown")],
-    );
-    static SHELLS: Menu = menu(
-        l("Shells", "Оболочки"),
-        "intersect",
-        &[
-            Item::Tool("boolean_shells"),
-            Item::Tool("select_by_shell"),
-            Item::Tool("zonal_shell_stats"),
-            Item::Tool("fill_to_volume"),
-        ],
-    );
-    static HOLES: Menu = menu(
-        l("Boreholes", "Скважины"),
-        "line_layer",
-        &[Item::Tool("desurvey_holes"), Item::Tool("hole_intervals")],
-    );
-    static REPORTS: Menu = menu(
-        l("Reports", "Отчёты"),
-        "table",
-        &[Item::Tool("bench_report")],
-    );
-    static DENSITY: Menu = menu(
-        l("Density", "Плотность"),
-        "stats",
-        &[Item::Tool("density_3d")],
-    );
-
-    /// Своя вкладка ленты RustGIS: сцена и «О программе» кнопками, десять
-    /// инструментов - в меню по смыслу. Без неё RustGIS кладёт каждый
-    /// инструмент отдельной кнопкой со значком по умолчанию.
     pub static TAB: Tab = Tab {
         label: l("Isoliner3D", "Isoliner3D"),
-        groups: &[
-            Group {
-                label: l("Scene", "Сцена"),
-                layout: Layout::Large,
-                items: &[Item::Command("scene"), Item::Command("about")],
-            },
-            Group {
-                label: l("Tools", "Инструменты"),
-                layout: Layout::Large,
-                items: &[
-                    Item::Menu(&BODIES),
-                    Item::Menu(&SHELLS),
-                    Item::Menu(&HOLES),
-                    Item::Menu(&REPORTS),
-                    Item::Menu(&DENSITY),
-                ],
-            },
-        ],
+        groups: &[Group {
+            label: l("Scene", "Сцена"),
+            layout: Layout::Large,
+            items: &[Item::Command("scene"), Item::Command("about")],
+        }],
     };
+
+    fn toolbox_group(name: &str) -> Option<(Label, Label)> {
+        let bed = l("1. Bed and block model", "1. Пласт и блочная модель");
+        let interpolation = l("2. 3D interpolation", "2. 3D-интерполяция");
+        Some(match name {
+            "bench_report" => (bed, l("Reports", "Отчёты")),
+            "sweep_body" | "contour_crown" | "surface_to_body" => {
+                (interpolation, l("Bodies", "Тела"))
+            }
+            "boolean_shells" | "select_by_shell" | "zonal_shell_stats" | "fill_to_volume" => {
+                (interpolation, l("Shells", "Оболочки"))
+            }
+            "desurvey_holes" | "hole_intervals" => (interpolation, l("Boreholes", "Скважины")),
+            "density_3d" => (interpolation, l("Density", "Плотность")),
+            _ => return None,
+        })
+    }
 
     /// Команды расширения, как в `commands` plugin.json.
     pub const COMMANDS: &[&str] = &["scene", "tools", "run", "about"];
+
+    pub fn tools_section(catalog: &rustgis_kit::Catalog) -> (Vec<J>, serde_json::Map<String, J>) {
+        let (mut tools, mut ru) = rustgis_kit::manifest::tools_section(catalog, &super::OPTIONS);
+        for item in &mut tools {
+            if let Some(tool) = item["id"].as_str().and_then(|id| catalog.by_rg_id(id))
+                && let Some((group, subgroup)) = toolbox_group(&tool.name)
+            {
+                item["toolbox"] = json!(format!("Isoliner3D › {} › {}", group.en, subgroup.en));
+                ru.insert(group.en.into(), json!(group.ru));
+                ru.insert(subgroup.en.into(), json!(subgroup.ru));
+            }
+        }
+        tools.sort_by(|a, b| {
+            let code = |item: &J| {
+                item["id"]
+                    .as_str()
+                    .and_then(|id| catalog.by_rg_id(id))
+                    .map_or("", |tool| tool.code.as_str())
+            };
+            a["toolbox"]
+                .as_str()
+                .cmp(&b["toolbox"].as_str())
+                .then_with(|| code(a).cmp(code(b)))
+        });
+        (tools, ru)
+    }
 }
 
 /// Папка данных расширения во временной папке системы.
@@ -261,6 +269,20 @@ impl Product for Isoliner<'_> {
     /// Расчёт крейтом `tools` по значениям прогона модуля.
     fn compute(&self, t: &KitTool, values: &J, l: KitLang) -> Result<(J, Vec<String>), Failure> {
         let lang = lang(l);
+        if t.name == "surface_to_body" {
+            return crate::surface_file::run(
+                values,
+                lang,
+                &results_dir().join("surface_to_body.i3dscene"),
+                |path| {
+                    if (self.window_open)(path) {
+                        Ok(())
+                    } else {
+                        (self.ctx.launch)(path)
+                    }
+                },
+            );
+        }
         let (Some(tool), Some(run)) = (self.ctx.catalog.tool(&t.name), tools::run_fn(&t.name))
         else {
             return Err(Failure::Run(t.name.clone()));

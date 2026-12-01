@@ -9,23 +9,20 @@ version 0.7.
 
 ## Installation
 
-1. Download `isoliner3d-0.6.0.rgplugin` from the release page.
+1. Download `isoliner3d-0.7.1.rgplugin` from the release page.
 2. In RustGIS open the Plugins tab and click Install from File.
 3. Choose the package and confirm the installation.
 
 RustGIS warns that the plugin is a program on the computer and not a
 sandboxed module. All process plugins of RustGIS work this way.
 
-After installation the RustGIS ribbon has an Isoliner3D tab of its own.
-The Scene group has the Isoliner3D Scene and About Isoliner3D buttons,
-the Tools group has the Bodies, Shells, Boreholes, Reports and Density
-menus. The same tools are in the RustGIS Tools pane, in the Isoliner3D
-group.
+The Isoliner3D ribbon tab contains Isoliner3D Scene and About Isoliner3D.
+Run calculations from the shared RustGIS Tools pane.
 
 Installation from the command line.
 
 ```
-rustgis-cli plugins install isoliner3d-0.6.0.rgplugin
+rustgis-cli plugins install isoliner3d-0.7.1.rgplugin
 ```
 
 Removal is in the Plugin Manager, on the Isoliner3D row.
@@ -46,11 +43,14 @@ Open… button of the scene window.
 
 ## Tools
 
-RustGIS has ten tools now.
+Open Isoliner3D in the shared RustGIS Tools pane. Its sections match QGIS:
+**1. Bed and block model** and **2. 3D interpolation**. Within each section,
+tools are grouped by purpose.
 
 - 1.09 Bench report.
 - 2.24 Body along a mine working.
 - 2.26 Crowned bodies from outlines.
+- 2.27 Body from a surface.
 - 2.23 Fill a body up to a volume.
 - 2.11 Boolean operations on shells.
 - 2.12 Selection by a shell.
@@ -59,8 +59,7 @@ RustGIS has ten tools now.
 - 2.18 Intervals along a borehole.
 - 2.25 3D density.
 
-Their fields, hints and messages are those of the QGIS plugin. The tool
-pages of the Tools chapter are common to QGIS and RustGIS.
+The Tools chapter describes the parameters for each calculation.
 
 The result goes to the project as a new layer. Undo in RustGIS
 (Ctrl+Z) removes it. Bodies, traces and intervals with heights also
@@ -121,6 +120,6 @@ tool that needs bodies then says the layer has none.
 A single run checks the package, RustGIS installs nothing.
 
 ```
-rustgis-cli run --plugin isoliner3d-0.6.0.rgplugin --data axes.geojson ^
+rustgis-cli run --plugin isoliner3d-0.7.1.rgplugin --data axes.geojson ^
   --cmd "gp.run={\"tool\":\"plugin:isoliner3d/sweep-body\",\"params\":{\"input\":\"axes\",\"elev\":-300}}"
 ```

@@ -67,6 +67,11 @@ fn build(lang: &str) -> String {
     out.push_str("\n\n");
     for t in manifest["tools"].as_array().into_iter().flatten() {
         let name = t["id"].as_str().unwrap_or("").replace('-', "_");
+        if name == "surface_to_body" {
+            out.push_str(read(root.join(format!("doc/manual/surface-to-body.{lang}.md"))).trim());
+            out.push_str("\n\n");
+            continue;
+        }
         let code = catalog["tools"]
             .as_array()
             .into_iter()

@@ -1,7 +1,7 @@
 {
  "format": 1,
  "module": "isoliner3d",
- "version": "1.5.5",
+ "version": "1.6.0",
  "tools": [
   {
    "code": "2.11",
@@ -2219,6 +2219,88 @@
     {
      "ru": "Незамкнутых тел: %d. Их не примут 2.11 и 2.12.",
      "en": "Open bodies: %d. 2.11 and 2.12 will not take them."
+    }
+   ]
+  },
+  {
+   "code": "2.27",
+   "name": "surface_to_body",
+   "title": {
+    "ru": "Тело из поверхности",
+    "en": "Body from a surface"
+   },
+   "group": "2",
+   "help": {
+    "ru": "Замыкает триангулированную поверхность вертикальными стенками и горизонтальным дном. Грани должны стыковаться целыми рёбрами и не перекрываться в плане. Участки и отверстия поверхности сохраняются. X, Y и Z должны быть в метрах.",
+    "en": "Closes a triangulated surface with vertical walls and a horizontal base. Faces must meet at full edges without overlapping in plan. Disconnected pieces and holes are preserved. X, Y and Z must be in metres."
+   },
+   "params": [
+    {
+     "key": "INPUT",
+     "kind": "mesh",
+     "label": {
+      "ru": "Поверхность (TIN или треугольники с Z)",
+      "en": "Surface (TIN or triangles with Z)"
+     },
+     "hint": {
+      "ru": "Слой треугольных граней. На каждой точке плана одна высота.",
+      "en": "Layer of triangular faces with one elevation at each XY position."
+     }
+    },
+    {
+     "key": "BASE",
+     "kind": "number",
+     "label": {
+      "ru": "Отметка дна, м",
+      "en": "Base elevation, m"
+     },
+     "hint": {
+      "ru": "Постоянная отметка ниже всей поверхности.",
+      "en": "Constant elevation below the entire surface."
+     },
+     "default": 0.0
+    },
+    {
+     "key": "OUTPUT",
+     "kind": "sink",
+     "label": {
+      "ru": "Тело из поверхности",
+      "en": "Body from a surface"
+     },
+     "hint": {
+      "ru": "Замкнутая оболочка с объёмом, площадью в плане и отметками.",
+      "en": "Closed shell with volume, plan area and elevations."
+     }
+    }
+   ],
+   "messages": [
+    {
+     "ru": "Объём тела %.3f м3, площадь в плане %.3f м2.",
+     "en": "Body volume %.3f m3, plan area %.3f m2."
+    },
+    {
+     "ru": "В поверхности нет треугольников.",
+     "en": "The surface has no triangles."
+    },
+    {
+     "ru": "Отметка дна должна быть ниже всех вершин поверхности.",
+     "en": "Base elevation must be below every surface vertex."
+    },
+    {
+     "ru": "В одной точке плана несколько отметок поверхности.",
+     "en": "Multiple surface elevations at one XY position."
+    },
+    {
+     "ru": "Есть треугольники без площади в плане.",
+     "en": "Some triangles have no plan area."
+    },
+    {
+     "ru": "Грани поверхности повторяются или перекрываются по ребру.",
+     "en": "Surface faces are duplicated or overlap at an edge."
+    },
+    {
+     "ru": "Рёбра поверхности не образуют замкнутые контуры.",
+     "en": "Surface edges do not form closed boundaries."
     }
    ]
   }

@@ -8,23 +8,20 @@ version 0.7.
 
 ## Installation
 
-1. Download `isoliner3d-0.6.0.rgplugin` from the release page.
+1. Download `isoliner3d-0.7.1.rgplugin` from the release page.
 2. In RustGIS open the Plugins tab and click Install from File.
 3. Choose the package and confirm the installation.
 
 RustGIS warns that the plugin is a program on the computer and not a
 sandboxed module. All process plugins of RustGIS work this way.
 
-After installation the RustGIS ribbon has an Isoliner3D tab of its own.
-The Scene group has the Isoliner3D Scene and About Isoliner3D buttons,
-the Tools group has the Bodies, Shells, Boreholes, Reports and Density
-menus. The same tools are in the RustGIS Tools pane, in the Isoliner3D
-group.
+The Isoliner3D ribbon tab contains Isoliner3D Scene and About Isoliner3D.
+Run calculations from the shared RustGIS Tools pane.
 
 Installation from the command line.
 
 ```
-rustgis-cli plugins install isoliner3d-0.6.0.rgplugin
+rustgis-cli plugins install isoliner3d-0.7.1.rgplugin
 ```
 
 Removal is in the Plugin Manager, on the Isoliner3D row.
@@ -45,11 +42,14 @@ Open… button of the scene window.
 
 ## Tools
 
-RustGIS has ten tools now.
+Open Isoliner3D in the shared RustGIS Tools pane. Its sections match QGIS:
+**1. Bed and block model** and **2. 3D interpolation**. Within each section,
+tools are grouped by purpose.
 
 - 1.09 Bench report.
 - 2.24 Body along a mine working.
 - 2.26 Crowned bodies from outlines.
+- 2.27 Body from a surface.
 - 2.23 Fill a body up to a volume.
 - 2.11 Boolean operations on shells.
 - 2.12 Selection by a shell.
@@ -58,8 +58,7 @@ RustGIS has ten tools now.
 - 2.18 Intervals along a borehole.
 - 2.25 3D density.
 
-Their fields, hints and messages are those of the QGIS plugin. The tool
-pages of the Tools chapter are common to QGIS and RustGIS.
+The Tools chapter describes the parameters for each calculation.
 
 The result goes to the project as a new layer. Undo in RustGIS
 (Ctrl+Z) removes it. Bodies, traces and intervals with heights also
@@ -120,13 +119,46 @@ tool that needs bodies then says the layer has none.
 A single run checks the package, RustGIS installs nothing.
 
 ```
-rustgis-cli run --plugin isoliner3d-0.6.0.rgplugin --data axes.geojson ^
+rustgis-cli run --plugin isoliner3d-0.7.1.rgplugin --data axes.geojson ^
   --cmd "gp.run={\"tool\":\"plugin:isoliner3d/sweep-body\",\"params\":{\"input\":\"axes\",\"elev\":-300}}"
 ```
 
 The scene window is described in the View Window chapter of the Isoliner3D manual. It is common to the QGIS plugin and the Isoliner Scene program.
 
 # Tools
+
+## 1.09 Bench report
+
+Cuts the block model into horizontal benches and computes for each: rock mass, ore and waste, mean ore grade, metal, stripping ratio, revenue, cost and margin. The last row is the total.
+
+Benches go from the base elevation with the bench height step, the report runs top down, the way a pit is mined. A block crossing a bench boundary is split between benches by the share of its height. The block height comes from the top and bottom fields (z_from and z_to of 1.03), otherwise from the dz field (of 2.03) around the point elevation, otherwise the whole block goes to the bench of its centre.
+
+Ore is blocks with a grade not below the cut-off. A block without grade counts as waste, and their number goes to the log.
+
+Metal depends on the grade unit: for percent it is in tonnes, for g/t in grams. The price is per the same metal unit. Revenue is metal with recovery at the price, cost is mining of all rock plus processing of ore. Zero economics gives only tonnage and metal.
+
+The volume and density fields are guessed by the names vol and dens, as 1.03 and 2.03 write them. A foreign Micromine, Datamine or Surpac model goes first to a cube with 2.20, then to blocks with 2.03, or set the fields yourself.
+
+The idea comes from the QGIS 3D Studio plugin.
+
+| Field | What it sets |
+|---|---|
+| **Block model (points with Z)** | Block centres as points with elevation: the output of 1.03 or 2.03, or your own model with volume and grade fields. |
+| **Field of the grade** | The grade of the useful component in the block. The unit is in the field below, the metal unit depends on it. |
+| **Grade unit** | Percent gives metal in tonnes, g/t gives metal in grams. The metal price below is set per the same unit. |
+| **Cut-off grade** | Blocks with a grade not below this are ore, the rest is waste. |
+| **Bench height, m** | Bench height in metres. A smaller bench gives a finer report, but more rows and more split blocks. |
+| **Bench base elevation, m** | The elevation benches are counted from: bench boundaries lie on it and every bench height up and down. |
+| **Block volume field (empty - vol)** | Block volume, m³. Empty takes the vol or volume field when present. |
+| **Density field (empty - dens)** | Block density, t/m³. Empty takes the dens or density field when present, otherwise the constant below. |
+| **Density, t/m³, if no field** | Density for blocks that have no density field or an empty one. |
+| **Block top field (empty - z_from)** | Block top elevation. Empty takes the z_from field when present. Without top and bottom the block height comes from the dz field around the point elevation. |
+| **Block bottom field (empty - z_to)** | Block bottom elevation. Empty takes the z_to field when present. |
+| **Price per metal unit** | The price of a tonne of metal for percent or of a gram for g/t. Zero gives no revenue. |
+| **Recovery, %** | The share of metal that reaches the product. |
+| **Mining, per tonne of rock** | The cost of mining a tonne of rock: ore and waste. |
+| **Processing, per tonne of ore** | The cost of processing a tonne of ore. Waste does not carry it, only mining. |
+| **Bench report** | A table without geometry: a row per bench top down and the total. |
 
 ## 2.24 Body along a mine working
 
@@ -179,62 +211,18 @@ The idea comes from the QGIS 3D Studio plugin.
 | **Cell, m (0 - from outline size)** | The body grid step. Zero takes about one hundred twenty cells along the long side of the outline. Finer gives a more exact boundary but more faces. |
 | **Bodies from outlines** | Bodies, one per outline, with all outline fields and the fields of volume, area, elevations and crown rise. The bodies are closed, 2.11, 2.12, 2.14 and 2.23 take them. |
 
-## 1.09 Bench report
+## 2.27 Body from a surface
 
-Cuts the block model into horizontal benches and computes for each: rock mass, ore and waste, mean ore grade, metal, stripping ratio, revenue, cost and margin. The last row is the total.
+Open the tool under **2. 3D interpolation**. Select an `.i3dscene`
+file containing one triangulated surface in metres, then set the
+base below every surface vertex. The faces must meet at full edges
+without overlapping in plan.
 
-Benches go from the base elevation with the bench height step, the report runs top down, the way a pit is mined. A block crossing a bench boundary is split between benches by the share of its height. The block height comes from the top and bottom fields (z_from and z_to of 1.03), otherwise from the dz field (of 2.03) around the point elevation, otherwise the whole block goes to the bench of its centre.
-
-Ore is blocks with a grade not below the cut-off. A block without grade counts as waste, and their number goes to the log.
-
-Metal depends on the grade unit: for percent it is in tonnes, for g/t in grams. The price is per the same metal unit. Revenue is metal with recovery at the price, cost is mining of all rock plus processing of ore. Zero economics gives only tonnage and metal.
-
-The volume and density fields are guessed by the names vol and dens, as 1.03 and 2.03 write them. A foreign Micromine, Datamine or Surpac model goes first to a cube with 2.20, then to blocks with 2.03, or set the fields yourself.
-
-The idea comes from the QGIS 3D Studio plugin.
-
-| Field | What it sets |
-|---|---|
-| **Block model (points with Z)** | Block centres as points with elevation: the output of 1.03 or 2.03, or your own model with volume and grade fields. |
-| **Field of the grade** | The grade of the useful component in the block. The unit is in the field below, the metal unit depends on it. |
-| **Grade unit** | Percent gives metal in tonnes, g/t gives metal in grams. The metal price below is set per the same unit. |
-| **Cut-off grade** | Blocks with a grade not below this are ore, the rest is waste. |
-| **Bench height, m** | Bench height in metres. A smaller bench gives a finer report, but more rows and more split blocks. |
-| **Bench base elevation, m** | The elevation benches are counted from: bench boundaries lie on it and every bench height up and down. |
-| **Block volume field (empty - vol)** | Block volume, m³. Empty takes the vol or volume field when present. |
-| **Density field (empty - dens)** | Block density, t/m³. Empty takes the dens or density field when present, otherwise the constant below. |
-| **Density, t/m³, if no field** | Density for blocks that have no density field or an empty one. |
-| **Block top field (empty - z_from)** | Block top elevation. Empty takes the z_from field when present. Without top and bottom the block height comes from the dz field around the point elevation. |
-| **Block bottom field (empty - z_to)** | Block bottom elevation. Empty takes the z_to field when present. |
-| **Price per metal unit** | The price of a tonne of metal for percent or of a gram for g/t. Zero gives no revenue. |
-| **Recovery, %** | The share of metal that reaches the product. |
-| **Mining, per tonne of rock** | The cost of mining a tonne of rock: ore and waste. |
-| **Processing, per tonne of ore** | The cost of processing a tonne of ore. Waste does not carry it, only mining. |
-| **Bench report** | A table without geometry: a row per bench top down and the total. |
-
-## 2.25 3D density
-
-Builds a cube whose cell holds a count, not an estimate: how many features fall into the cell, the sum or mean of their attribute, the length of lines inside the cell.
-
-A feature is counted once: a point at its position, a line at its middle along the length, a polygon at the centre of its ring. Line length is split between cells exactly, at the crossings of each segment with the cell faces, and the sum over the cells equals the line length inside the grid. This is printed to the log.
-
-An empty cell is zero, not a gap: zero finds is a measured fact too. Only for the mean a cell without features is empty: there is no mean of an empty set.
-
-The cube carries the elevation marks (Z0, DZ) like every cube of the plugin: the scene window builds an isosurface and voxels from it, 2.03 turns it into a block model, 2.04 into a voxel body. So a cluster of finds or a dense net of workings becomes a body by a density threshold.
-
-A grid step of zero takes a round step from the data extent: about fifty cells along the long side of the plan and twenty along the height.
-
-The idea comes from the QGIS 3D Studio plugin.
-
-| Field | What it sets |
-|---|---|
-| **Features with Z** | Points, lines or polygons with elevation: finds, samples, sampling intervals, workings. Features without Z are skipped and their count goes to the log. |
-| **What to count in a cell** | Feature count is the density of finds or samples. Sum and mean use the attribute below. Line length, m is how many metres of workings or intervals pass through the cell. |
-| **Attribute for the sum and mean** | A numeric attribute: metal, mass, weight of a find. Empty values do not take part. |
-| **Cell in plan, m (0 - from extent)** | Cell size along x and y in metres. Zero takes a round step from the data extent, about fifty cells along the long side. |
-| **Cell along height, m (0 - from extent)** | Cell size along the height in metres. Zero takes about twenty levels over the elevation range. |
-| **Density cube** | The density cube: a band per elevation level, Z0 and DZ in the metadata. It opens in the scene window as an isosurface or voxels. |
-| **Density cells (points)** | Non-empty cells as points at their centres, with all counts at once: n, sum, mean, len_m and the cell volume vol. |
+The tool builds vertical walls and a flat base, preserving holes in
+plan. It adds a table with the volume, plan area, and result path to
+the project and opens the body in the scene window. A subsequent run
+updates the result package. Choose **Save package** in the scene
+window to keep a copy.
 
 ## 2.17 Borehole traces from downhole surveys
 
@@ -267,25 +255,6 @@ The output is lines with Z. The length of each equals the depth along the hole, 
 | **Trace node step, m** | The step of trace nodes along the arc, metres. The trace is drawn by the nodes, and 2.18 finds points at depths by them too. |
 | **Borehole traces** | Borehole traces: lines with true Z from the collar to the end of hole. The line length equals the depth along the hole, so 2.18 cuts it into intervals without a depth table. |
 
-## 2.23 Fill a body up to a volume
-
-Finds the horizontal level below which the body holds the given volume and gives the filled part as a separate body. The «from the top» mode is the reverse: the level above which the body holds the given volume.
-
-The questions are such. Up to what elevation does the water rise if so many cubic metres come into a working? How much goes into a chamber up to this elevation? Where does the floor pass if such a volume is taken off the top?
-
-The body is cut into vertical columns over the plan. In each column the segments inside the body are taken, and the volume below the level adds up from their parts below it. Voids between the floors of a body do not count: two chambers one above the other fill in turn, the lower first.
-
-The volume accuracy is limited by the column step, the elevation of the level is exact vertically. The log gets the level, the volume by columns and the exact volume of the shell: their difference shows whether the step is fine enough.
-
-| Field | What it sets |
-|---|---|
-| **Body (polygons with Z)** | A closed body: a working, a chamber, a tank, a pit bowl. The whole layer goes as one body, as in 2.11. Such bodies come from the shells button of the viewer, 2.04, 2.11, 2.13 and 2.15. |
-| **Fill from** | From the bottom is filling: water, backfill, brine rise from the floor. From the top is a cut: the level above which the body holds the given volume, for example the part taken out. |
-| **Volume** | How much to fill: cubic metres or a share of the body in per cent, by the field below. More than the whole body fills the body whole, and the log says so. |
-| **Volume given in** | What the volume is given in. Per cent are handy when the volume of the body is not known in advance. |
-| **Column step, m (0 - by the extent)** | Column step over the plan, m. Zero gives about 400 thousand columns over the body extent. The volume accuracy is limited by this step, and the elevation of the level is exact: no steps vertically. The difference from the exact shell volume is printed. |
-| **Filled part (body)** | The filled part as a body of cells: the lid is flat on the level, the walls are stepped by the column step. The attributes hold the level, the volume and the share of the body. The body is taken by 2.11, 2.12 and 2.14. |
-
 ## 2.18 Intervals along a borehole
 
 Cuts borehole traces into intervals in three ways.
@@ -311,6 +280,50 @@ There are two outputs. Pieces of the trace with Z are shown in the scene as tube
 | **Interval length, m** | The length of an equal interval or a composite, metres. The last interval to the end of hole is shorter when the length does not divide evenly. |
 | **Intervals** | Intervals: pieces of the trace with Z from the start to the end of the interval, with the from, to, length and value fields. In the scene they are shown as tubes with the thickness or colour by grade. |
 | **Interval midpoints** | Interval midpoints: points with Z and the same fields. This is the input for 2.02, 2.06 and 2.07. |
+
+## 2.25 3D density
+
+Builds a cube whose cell holds a count, not an estimate: how many features fall into the cell, the sum or mean of their attribute, the length of lines inside the cell.
+
+A feature is counted once: a point at its position, a line at its middle along the length, a polygon at the centre of its ring. Line length is split between cells exactly, at the crossings of each segment with the cell faces, and the sum over the cells equals the line length inside the grid. This is printed to the log.
+
+An empty cell is zero, not a gap: zero finds is a measured fact too. Only for the mean a cell without features is empty: there is no mean of an empty set.
+
+The cube carries the elevation marks (Z0, DZ) like every cube of the plugin: the scene window builds an isosurface and voxels from it, 2.03 turns it into a block model, 2.04 into a voxel body. So a cluster of finds or a dense net of workings becomes a body by a density threshold.
+
+A grid step of zero takes a round step from the data extent: about fifty cells along the long side of the plan and twenty along the height.
+
+The idea comes from the QGIS 3D Studio plugin.
+
+| Field | What it sets |
+|---|---|
+| **Features with Z** | Points, lines or polygons with elevation: finds, samples, sampling intervals, workings. Features without Z are skipped and their count goes to the log. |
+| **What to count in a cell** | Feature count is the density of finds or samples. Sum and mean use the attribute below. Line length, m is how many metres of workings or intervals pass through the cell. |
+| **Attribute for the sum and mean** | A numeric attribute: metal, mass, weight of a find. Empty values do not take part. |
+| **Cell in plan, m (0 - from extent)** | Cell size along x and y in metres. Zero takes a round step from the data extent, about fifty cells along the long side. |
+| **Cell along height, m (0 - from extent)** | Cell size along the height in metres. Zero takes about twenty levels over the elevation range. |
+| **Density cube** | The density cube: a band per elevation level, Z0 and DZ in the metadata. It opens in the scene window as an isosurface or voxels. |
+| **Density cells (points)** | Non-empty cells as points at their centres, with all counts at once: n, sum, mean, len_m and the cell volume vol. |
+
+## 2.11 Boolean operations on shells
+
+Subtracts, unites and intersects two bodies.
+
+This is how mining is accounted for: the shell of a mined-out chamber is subtracted from the shell of an ore body and the remaining reserves come out. An intersection gives what fell inside a zone, a union takes two bodies as one.
+
+The work goes not over meshes but over cells: both shells are turned into the occupancy of a common cube, the operation is done over the occupancy, and the result is turned back into a body. An exact operation over meshes cuts triangles against each other and on touches regularly gives a result that is not closed, and no volume can be taken from it.
+
+The price of this decision: the body comes out stepped, and the accuracy is limited by the cell. The error follows the surface area and falls with the cell: on a ten-metre cube a cell of 0.5 m gave a volume error of five per cent, 0.25 m two and a half, 0.1 m landed exactly. The memory meanwhile grows as a cube.
+
+The shells on input must be closed: one that is not has no inside, and there is nothing to tell what is within. A shell that is not closed on input is refused with the object named.
+
+| Field | What it sets |
+|---|---|
+| **The first body (polygons with Z)** | The first body: a closed shell from a layer of polygons with Z. The shells button in the viewer and the tool 2.04 give such layers. |
+| **The second body (polygons with Z)** | The second body. For a difference this is what is cut out of the first: a mined-out chamber, a flooded zone. |
+| **Action** | A difference leaves of the first body what the second does not hold. A union takes both, an intersection only the common part. |
+| **Side of the cell, m** | The side of the cell. It sets the accuracy: the error follows the surface area and halves with every halving of the cell. On a ten-metre cube a cell of 0.5 m gave a volume error of 5 per cent, 0.25 m two and a half, 0.1 m landed exactly. The memory grows as a cube, so do not take it finer than needed. |
+| **The result (bodies)** | The bodies of the result: polygons with Z, the volume of each in the attributes. The shell is always closed, so the volume can be computed from it. |
 
 ## 2.12 Selection by a shell
 
@@ -369,22 +382,21 @@ The second, optional result is the objects themselves with the body they fell in
 | **Body field for the objects (empty - number)** | The body field written to the objects: the name or code of the body. Empty - the number of the body feature in the layer. |
 | **Objects with a body** | The objects themselves with the body they fell into: zone is the first body, zone_ids all of them separated by semicolons, zone_n how many bodies. An object outside the bodies gets empty and zero. Without this layer only the total per body is seen, not which samples gave it. |
 
-## 2.11 Boolean operations on shells
+## 2.23 Fill a body up to a volume
 
-Subtracts, unites and intersects two bodies.
+Finds the horizontal level below which the body holds the given volume and gives the filled part as a separate body. The «from the top» mode is the reverse: the level above which the body holds the given volume.
 
-This is how mining is accounted for: the shell of a mined-out chamber is subtracted from the shell of an ore body and the remaining reserves come out. An intersection gives what fell inside a zone, a union takes two bodies as one.
+The questions are such. Up to what elevation does the water rise if so many cubic metres come into a working? How much goes into a chamber up to this elevation? Where does the floor pass if such a volume is taken off the top?
 
-The work goes not over meshes but over cells: both shells are turned into the occupancy of a common cube, the operation is done over the occupancy, and the result is turned back into a body. An exact operation over meshes cuts triangles against each other and on touches regularly gives a result that is not closed, and no volume can be taken from it.
+The body is cut into vertical columns over the plan. In each column the segments inside the body are taken, and the volume below the level adds up from their parts below it. Voids between the floors of a body do not count: two chambers one above the other fill in turn, the lower first.
 
-The price of this decision: the body comes out stepped, and the accuracy is limited by the cell. The error follows the surface area and falls with the cell: on a ten-metre cube a cell of 0.5 m gave a volume error of five per cent, 0.25 m two and a half, 0.1 m landed exactly. The memory meanwhile grows as a cube.
-
-The shells on input must be closed: one that is not has no inside, and there is nothing to tell what is within. A shell that is not closed on input is refused with the object named.
+The volume accuracy is limited by the column step, the elevation of the level is exact vertically. The log gets the level, the volume by columns and the exact volume of the shell: their difference shows whether the step is fine enough.
 
 | Field | What it sets |
 |---|---|
-| **The first body (polygons with Z)** | The first body: a closed shell from a layer of polygons with Z. The shells button in the viewer and the tool 2.04 give such layers. |
-| **The second body (polygons with Z)** | The second body. For a difference this is what is cut out of the first: a mined-out chamber, a flooded zone. |
-| **Action** | A difference leaves of the first body what the second does not hold. A union takes both, an intersection only the common part. |
-| **Side of the cell, m** | The side of the cell. It sets the accuracy: the error follows the surface area and halves with every halving of the cell. On a ten-metre cube a cell of 0.5 m gave a volume error of 5 per cent, 0.25 m two and a half, 0.1 m landed exactly. The memory grows as a cube, so do not take it finer than needed. |
-| **The result (bodies)** | The bodies of the result: polygons with Z, the volume of each in the attributes. The shell is always closed, so the volume can be computed from it. |
+| **Body (polygons with Z)** | A closed body: a working, a chamber, a tank, a pit bowl. The whole layer goes as one body, as in 2.11. Such bodies come from the shells button of the viewer, 2.04, 2.11, 2.13 and 2.15. |
+| **Fill from** | From the bottom is filling: water, backfill, brine rise from the floor. From the top is a cut: the level above which the body holds the given volume, for example the part taken out. |
+| **Volume** | How much to fill: cubic metres or a share of the body in per cent, by the field below. More than the whole body fills the body whole, and the log says so. |
+| **Volume given in** | What the volume is given in. Per cent are handy when the volume of the body is not known in advance. |
+| **Column step, m (0 - by the extent)** | Column step over the plan, m. Zero gives about 400 thousand columns over the body extent. The volume accuracy is limited by this step, and the elevation of the level is exact: no steps vertically. The difference from the exact shell volume is printed. |
+| **Filled part (body)** | The filled part as a body of cells: the lid is flat on the level, the walls are stepped by the column step. The attributes hold the level, the volume and the share of the body. The body is taken by 2.11, 2.12 and 2.14. |
