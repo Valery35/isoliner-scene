@@ -30,12 +30,17 @@ SCENE_CODE = "https://github.com/Valery35/isoliner-scene"
 SCENE_RELEASES = SCENE_CODE + "/releases"
 SCENE_WEB = "https://valery35.github.io/isoliner-scene/app/"
 RUST = PAGE + "/isoliner3d-rustgis"
-RUST_REL = SCENE_RELEASES + "/tag/rustgis-v0.6.0"
+RUST_REL = SCENE_RELEASES + "/tag/rustgis-v0.7.1"
 RUST_CODE = SCENE_CODE + "/tree/main/apps/isoliner-rustgis"
 RUSTGIS = "https://github.com/opengeos/RustGIS"
 
 # Лента выпусков: свежие сверху.
 FEED = (
+    ("2026-12-02", "rust", "0.7.1",
+     "Все 11 расчётных инструментов собраны в общей панели «Инструменты». "
+     "Новый инструмент 2.27 строит тело из треугольной поверхности.",
+     "All 11 calculation tools are in the shared Tools pane. "
+     "New tool 2.27 builds a body from a triangulated surface."),
     ("2026-11-16", "rust", "0.6.0",
      "Сцена собирается прямо из слоёв карты RustGIS в её системе "
      "координат и сама перечитывает их при смене, нужен RustGIS 0.7.0.",
@@ -48,7 +53,7 @@ FEED = (
      "Its own RustGIS ribbon tab with tool menus, results keep the fields "
      "of their input features."),
     ("2026-11-13", "rust", "0.5.0",
-     "Десять инструментов модуля в панели RustGIS, итоги складываются в "
+     "Одиннадцать инструментов модуля в панели RustGIS, итоги складываются в "
      "цепочку, объёмные итоги открываются в окне сцены.",
      "Ten plugin tools in the RustGIS Tools pane, results chain from step "
      "to step, 3D results open in the scene window."),
@@ -426,7 +431,7 @@ def family(b):
               "A RustGIS extension. The plugin tools compute the same bodies "
               "as in QGIS, the project layers open in the scene window in the "
               "map's coordinate system."),
-             ("Выпуск 0.6.0", "Release 0.6.0")),
+             ("Выпуск 0.7.1", "Release 0.7.1")),
         )))
 
     choose = b.section(
@@ -643,11 +648,11 @@ def rust(b):
                b.btn("cta.code", "Исходный код на GitHub",
                      "Source code on GitHub", RUST_CODE),
                b.el("cta.note",
-                    "Выпуск 0.6.0 для RustGIS 0.7.0 и новее. Файл "
-                    "isoliner3d-0.6.0.rgplugin, руководство на русском и "
+                    "Выпуск 0.7.1 для RustGIS 0.7.0 и новее. Файл "
+                    "isoliner3d-0.7.1.rgplugin, руководство на русском и "
                     "английском. Apache 2.0.",
-                    "Release 0.6.0 for RustGIS 0.7.0 or later. The file "
-                    "isoliner3d-0.6.0.rgplugin, a manual in Russian and "
+                    "Release 0.7.1 for RustGIS 0.7.0 or later. The file "
+                    "isoliner3d-0.7.1.rgplugin, a manual in Russian and "
                     "English. Apache 2.0.",
                     cls="note"),
                picture("rustgis_scene.jpg"),
@@ -680,12 +685,12 @@ def rust(b):
               "be changed by an EPSG code in the Scene settings window. A map "
               "in degrees gives a UTM zone."), None),
             (None, None, ("Инструменты модуля", "The plugin tools"),
-             ("Десять инструментов в панели «Инструменты» - тела выработок "
-              "и по контуру, стволы и интервалы скважин, булевы операции, "
+             ("Одиннадцать инструментов в панели «Инструменты» - тела выработок "
+              "и по контуру, тело из поверхности, стволы и интервалы скважин, булевы операции, "
               "выборка и статистика оболочек, заполнение до объёма, "
               "3D-плотность, отчёт по горизонтам. Итоги идут в цепочку, "
               "объёмные открываются в сцене.",
-              "Ten tools in the Tools pane - working and outline bodies, "
+              "Eleven tools in the Tools pane, including bodies from workings, outlines and surfaces, "
               "borehole traces and intervals, boolean operations, shell "
               "selection and statistics, fill to volume, 3D density, a bench "
               "report. Results chain from step to step, 3D results open in "
@@ -705,29 +710,23 @@ def rust(b):
         ("Как поставить", "How to install"), None,
         b.rows("how", (
             ("1. Файл", "1. The file",
-             "Скачать isoliner3d-0.6.0.rgplugin со страницы выпуска.",
-             "Download isoliner3d-0.6.0.rgplugin from the release page."),
+             "Скачать isoliner3d-0.7.1.rgplugin со страницы выпуска.",
+             "Download isoliner3d-0.7.1.rgplugin from the release page."),
             ("2. RustGIS", "2. RustGIS",
              "Вкладка <b>Модули</b>, кнопка <b>Установить из файла</b>, "
              "выбрать скачанный файл.",
              "The <b>Plugins</b> tab, the <b>Install from file</b> button, "
              "choose the downloaded file."),
             ("3. Кнопки", "3. The buttons",
-             "На ленте RustGIS появится своя вкладка <b>Isoliner3D</b> - сцена, "
-             "меню инструментов и «О программе».",
-             "The RustGIS ribbon gets its own <b>Isoliner3D</b> tab - the scene, "
-             "tool menus and About."),
+             "На вкладке <b>Isoliner3D</b> доступны сцена и справка. "
+             "Расчёты запускаются из общей панели <b>Инструменты</b>.",
+             "The <b>Isoliner3D</b> ribbon tab opens the scene and help. "
+             "Run calculations from the shared <b>Tools</b> pane."),
             ("4. Сцена", "4. The scene",
              "Нажать <b>Сцена Isoliner3D</b>. Открытое окно само "
              "перечитывает слои, когда они меняются на карте.",
              "Press <b>Isoliner3D Scene</b>. The open window reloads the "
-             "layers by itself as they change on the map."))) +
-        '\n<figure class="shot"><img alt="" src="%s">%s</figure>'
-        % (picture("rustgis_tab_isoliner3d.jpg"),
-           b.el("how.shot",
-                "Вкладка Isoliner3D на ленте RustGIS, раскрыто меню «Оболочки».",
-                "The Isoliner3D tab on the RustGIS ribbon, the Shells menu open.",
-                tag="figcaption")))
+             "layers by itself as they change on the map."))))
 
     limits = b.section(
         "limits", ("Пока так", "For now"),
