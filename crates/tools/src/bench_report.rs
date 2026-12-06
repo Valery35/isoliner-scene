@@ -179,7 +179,7 @@ pub fn run(
             .copied()
             .unwrap_or(0.01),
         price: num(values, "PRICE").unwrap_or(0.0),
-        recovery: or(num(values, "RECOVERY"), 100.0) / 100.0,
+        recovery: num(values, "RECOVERY").unwrap_or(100.0) / 100.0,
         mine_cost: num(values, "MINE_COST").unwrap_or(0.0),
         proc_cost: num(values, "PROC_COST").unwrap_or(0.0),
     };

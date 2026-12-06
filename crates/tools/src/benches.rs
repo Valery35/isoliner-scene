@@ -65,8 +65,16 @@ pub fn bench_edges(lo: &[f64], hi: &[f64], height: f64, base: f64) -> Option<Vec
         .copied()
         .filter(|x| !x.is_nan())
         .fold(f64::NEG_INFINITY, f64::max);
-    let k0 = ((min - base) / height + 1e-9).floor() as i64;
+    let mut k0 = ((min - base) / height + 1e-9).floor() as i64;
     let mut k1 = ((max - base) / height - 1e-9).ceil() as i64;
+    // A point on a bench edge belongs to the bench above that edge.
+    for (&low, &high) in lo.iter().zip(hi) {
+        if low.is_finite() && high - low <= 1e-9 {
+            let bin = ((low - base) / height).floor() as i64;
+            k0 = k0.min(bin);
+            k1 = k1.max(bin.saturating_add(1));
+        }
+    }
     if k1 <= k0 {
         k1 = k0 + 1;
     }

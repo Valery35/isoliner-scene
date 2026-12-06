@@ -147,3 +147,58 @@ fn bench_report_runs_like_the_module() {
         assert_eq!(got_rep, want_rep, "{k}");
     }
 }
+
+#[test]
+fn top_edge_block_and_zero_recovery() {
+    let v = |vol| {
+        std::collections::HashMap::from([
+            ("vol".into(), serde_json::json!(vol)),
+            ("g".into(), serde_json::json!(2.0)),
+        ])
+    };
+    let mut args = Values::new();
+    args.insert(
+        "@BLOCKS".into(),
+        Value::Layer(LayerInfo {
+            name: "control".into(),
+            geometry: "point".into(),
+            hasz: true,
+            fields: vec!["vol".into(), "g".into()],
+            numeric: Vec::new(),
+        }),
+    );
+    args.insert(
+        "BLOCKS".into(),
+        Value::Points(vec![
+            PointFeature {
+                id: 0,
+                xyz: Some([0.0, 0.0, 5.0]),
+                attrs: v(40.0),
+            },
+            PointFeature {
+                id: 1,
+                xyz: Some([0.0, 0.0, 10.0]),
+                attrs: v(60.0),
+            },
+        ]),
+    );
+    args.insert("GRADE".into(), Value::Field("g".into()));
+    for (name, value) in [
+        ("HEIGHT", 10.0),
+        ("DENSITY", 2.5),
+        ("PRICE", 1000.0),
+        ("RECOVERY", 0.0),
+    ] {
+        args.insert(name.into(), Value::Number(value));
+    }
+    let run = tools::run_fn("bench_report").unwrap();
+    let out = run(&args, &mut VecReport::default()).unwrap();
+    for (feature, expected) in out["OUTPUT"].features.iter().zip([150.0, 100.0, 250.0]) {
+        assert!(matches!(feature.values[6], OutValue::Double(v) if v == expected));
+        assert!(matches!(feature.values[11], OutValue::Double(v) if v == 0.0));
+    }
+    assert_eq!(out["OUTPUT"].features.len(), 3);
+    args.remove("RECOVERY");
+    let out = run(&args, &mut VecReport::default()).unwrap();
+    assert!(matches!(out["OUTPUT"].features[2].values[11], OutValue::Double(v) if v == 5000.0));
+}
