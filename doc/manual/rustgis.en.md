@@ -9,7 +9,7 @@ version 0.7.
 
 ## Installation
 
-1. Download `isoliner3d-0.7.1.rgplugin` from the release page.
+1. Download `isoliner3d-0.7.2.rgplugin` from the release page.
 2. In RustGIS open the Plugins tab and click Install from File.
 3. Choose the package and confirm the installation.
 
@@ -22,7 +22,7 @@ Run calculations from the shared RustGIS Tools pane.
 Installation from the command line.
 
 ```
-rustgis-cli plugins install isoliner3d-0.7.1.rgplugin
+rustgis-cli plugins install isoliner3d-0.7.2.rgplugin
 ```
 
 Removal is in the Plugin Manager, on the Isoliner3D row.
@@ -120,6 +120,6 @@ tool that needs bodies then says the layer has none.
 A single run checks the package, RustGIS installs nothing.
 
 ```
-rustgis-cli run --plugin isoliner3d-0.7.1.rgplugin --data axes.geojson ^
+rustgis-cli run --plugin isoliner3d-0.7.2.rgplugin --data axes.geojson ^
   --cmd "gp.run={\"tool\":\"plugin:isoliner3d/sweep-body\",\"params\":{\"input\":\"axes\",\"elev\":-300}}"
 ```

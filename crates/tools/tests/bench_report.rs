@@ -94,6 +94,31 @@ fn values(r: &J) -> Values {
 }
 
 #[test]
+fn centre_at_upper_edge_and_zero_recovery() {
+    let sample = serde_json::json!({
+        "input":{"BLOCKS":[
+            {"id":1,"xyz":[0,0,5],"attrs":{"dz":10,"vol":100,"g":30,"dens":2}},
+            {"id":2,"xyz":[0,0,10],"attrs":{"dz":0,"vol":20,"g":0,"dens":2.5}}
+        ]},
+        "values":{"GRADE":"g","VOL":"vol","DENS":"dens","UNIT":0,"HEIGHT":10,"PRICE":100,
+                  "@BLOCKS":{"name":"blocks","geometry":"point","hasz":true,"fields":["dz","vol","g","dens"]}}
+    });
+    let run = tools::run_fn("bench_report").unwrap();
+    for (recovery, revenue) in [(0.0, 0.0), (50.0, 3000.0), (100.0, 6000.0)] {
+        let mut v = values(&sample);
+        v.insert("RECOVERY".into(), Value::Number(recovery));
+        let out = run(&v, &mut VecReport::default()).unwrap();
+        let rows = &out["OUTPUT"].features;
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].values[5], OutValue::Double(50.0));
+        assert_eq!(rows[1].values[5], OutValue::Double(200.0));
+        assert_eq!(rows[2].values[5], OutValue::Double(250.0));
+        assert_eq!(rows[2].values[8], OutValue::Double(24.0));
+        assert_eq!(rows[2].values[11], OutValue::Double(revenue));
+    }
+}
+
+#[test]
 fn bench_report_runs_like_the_module() {
     let run = tools::run_fn("bench_report").unwrap();
     let all = runs("bench_report");
