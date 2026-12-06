@@ -65,8 +65,15 @@ pub fn bench_edges(lo: &[f64], hi: &[f64], height: f64, base: f64) -> Option<Vec
         .copied()
         .filter(|x| !x.is_nan())
         .fold(f64::NEG_INFINITY, f64::max);
-    let k0 = ((min - base) / height + 1e-9).floor() as i64;
-    let mut k1 = ((max - base) / height - 1e-9).ceil() as i64;
+    let mut k0 = ((min - base) / height).floor() as i64;
+    let mut k1 = ((max - base) / height).ceil() as i64;
+    if base + k0 as f64 * height > min {
+        k0 -= 1;
+    }
+    let edge = base + k1 as f64 * height;
+    if edge < max || lo.iter().zip(hi).any(|(&l, &h)| h - l <= 1e-9 && l >= edge) {
+        k1 += 1;
+    }
     if k1 <= k0 {
         k1 = k0 + 1;
     }
