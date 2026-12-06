@@ -1,7 +1,7 @@
 {
   "id": "isoliner3d",
   "name": "Isoliner3D",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "The Isoliner3D scene and tools for RustGIS. The project's layers open in the Isoliner3D scene window, and so does a scene package written by the Isoliner3D window in QGIS, with the same toolbar and scene settings as in QGIS. Tools are grouped by bed and block modelling and 3D interpolation.",
   "author": "Inform++ LLC",
   "license": "Apache-2.0",
