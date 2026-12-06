@@ -30,12 +30,21 @@ SCENE_CODE = "https://github.com/Valery35/isoliner-scene"
 SCENE_RELEASES = SCENE_CODE + "/releases"
 SCENE_WEB = "https://valery35.github.io/isoliner-scene/app/"
 RUST = PAGE + "/isoliner3d-rustgis"
-RUST_REL = SCENE_RELEASES + "/tag/rustgis-v0.7.1"
+RUST_REL = SCENE_RELEASES + "/tag/rustgis-v0.7.2"
 RUST_CODE = SCENE_CODE + "/tree/main/apps/isoliner-rustgis"
 RUSTGIS = "https://github.com/opengeos/RustGIS"
 
 # Лента выпусков: свежие сверху.
 FEED = (
+    ("2026-12-06", "scene", "0.5.1",
+     "В комплекте для Windows три учебные сцены и ведомость, по которым можно сравнить положение точки выклинивания и отличить пропущенный анализ от нулевого.",
+     "The Windows package includes three example scenes and a ledger for comparing pinch-out positions and distinguishing a missing assay from a measured zero."),
+    ("2026-12-06", "pro", "1.7.0",
+     "Отчёт 1.09 учитывает блок с центром на верхней границе уступа и верно рассчитывает выручку при нулевом извлечении.",
+     "Report 1.09 includes a block centred on the upper bench boundary and calculates revenue correctly at zero recovery."),
+    ("2026-12-06", "rust", "0.7.2",
+     "Отчёт 1.09 включает блок с центром на верхней границе уступа и рассчитывает нулевую выручку при извлечении 0%.",
+     "Report 1.09 includes a block centred on the upper bench boundary and returns zero revenue at 0% recovery."),
     ("2026-12-02", "rust", "0.7.1",
      "Все 11 расчётных инструментов собраны в общей панели «Инструменты». "
      "Новый инструмент 2.27 строит тело из треугольной поверхности.",
@@ -431,7 +440,7 @@ def family(b):
               "A RustGIS extension. The plugin tools compute the same bodies "
               "as in QGIS, the project layers open in the scene window in the "
               "map's coordinate system."),
-             ("Выпуск 0.7.1", "Release 0.7.1")),
+             ("Выпуск 0.7.2", "Release 0.7.2")),
         )))
 
     choose = b.section(
@@ -522,13 +531,13 @@ def scene(b):
                b.btn("cta.web", "Открыть в браузере", "Open in the browser",
                      SCENE_WEB, main=True),
                b.btn("cta.win", "Скачать для Windows", "Download for Windows",
-                     SCENE_RELEASES + "/latest"),
+                     SCENE_RELEASES + "/tag/v0.5.1"),
                b.btn("cta.code", "Исходный код на GitHub",
                      "Source code on GitHub", SCENE_CODE),
                b.el("cta.note",
-                    "Выпуск 0.4.0. Пакет в браузере читается на месте "
+                    "Выпуск 0.5.1 для Windows включает три учебные сцены и ведомость. Пакет в браузере читается на месте "
                     "и никуда не отправляется. Apache 2.0.",
-                    "Release 0.4.0. In the browser the package is read "
+                    "The Windows release 0.5.1 includes three example scenes and a ledger. In the browser the package is read "
                     "locally and is not sent anywhere. Apache 2.0.",
                     cls="note"),
                picture(),
@@ -648,11 +657,11 @@ def rust(b):
                b.btn("cta.code", "Исходный код на GitHub",
                      "Source code on GitHub", RUST_CODE),
                b.el("cta.note",
-                    "Выпуск 0.7.1 для RustGIS 0.7.0 и новее. Файл "
-                    "isoliner3d-0.7.1.rgplugin, руководство на русском и "
+                    "Выпуск 0.7.2 для RustGIS 0.7.0 и новее. Файл "
+                    "isoliner3d-0.7.2.rgplugin, руководство на русском и "
                     "английском. Apache 2.0.",
-                    "Release 0.7.1 for RustGIS 0.7.0 or later. The file "
-                    "isoliner3d-0.7.1.rgplugin, a manual in Russian and "
+                    "Release 0.7.2 for RustGIS 0.7.0 or later. The file "
+                    "isoliner3d-0.7.2.rgplugin, a manual in Russian and "
                     "English. Apache 2.0.",
                     cls="note"),
                picture("rustgis_scene.jpg"),
@@ -710,8 +719,8 @@ def rust(b):
         ("Как поставить", "How to install"), None,
         b.rows("how", (
             ("1. Файл", "1. The file",
-             "Скачать isoliner3d-0.7.1.rgplugin со страницы выпуска.",
-             "Download isoliner3d-0.7.1.rgplugin from the release page."),
+             "Скачать isoliner3d-0.7.2.rgplugin со страницы выпуска.",
+             "Download isoliner3d-0.7.2.rgplugin from the release page."),
             ("2. RustGIS", "2. RustGIS",
              "Вкладка <b>Модули</b>, кнопка <b>Установить из файла</b>, "
              "выбрать скачанный файл.",
