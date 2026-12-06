@@ -111,14 +111,14 @@ body { margin: 0; }
 <div class="wrap">
 
   <header class="hero">
-    <div class="eyebrow">Версия 0.5.0 · пробный выпуск · браузер и Windows</div>
+    <div class="eyebrow">Версия 0.5.1 · Windows и просмотр в браузере</div>
     <h1>Isoliner Scene</h1>
     <p class="lead">Сцена модуля QGIS Isoliner3D без QGIS. Программа открывает пакет сцены <code>.i3dscene</code> и показывает выработки, залежи и поверхности той же камерой, что и окно просмотра в QGIS.</p>
     <div class="actions">
       <a class="btn primary" href="app/">Открыть в браузере</a>
-      <a class="btn" href="https://github.com/Valery35/isoliner-scene/releases/download/v0.5.0/isoliner-scene-0.5.0-windows-x64.zip">Скачать для Windows</a>
+      <a class="btn" href="https://github.com/Valery35/isoliner-scene/releases/download/v0.5.1/isoliner-scene-0.5.1-windows-x64.zip">Скачать для Windows</a>
       <a class="btn" href="https://github.com/Valery35/isoliner-scene">Исходный код на GitHub</a>
-      <span class="meta">Windows - ZIP, 5,9 МБ · Apache 2.0</span>
+      <span class="meta">Windows - ZIP, 6,45 МБ · Apache 2.0</span>
     </div>
   </header>
 
@@ -164,28 +164,9 @@ body { margin: 0; }
   </section>
 
   <section>
-    <h2>Isoliner3D для RustGIS</h2>
-    <p>В архиве лежит заготовка расширения RustGIS - <code>bin\isoliner-rustgis.exe</code> и манифест <code>plugin.json</code>. Расширение работает отдельным процессом и обменивается с RustGIS строками JSON.</p>
-    <div class="tablewrap">
-      <table>
-        <thead><tr><th>Команда</th><th>Что делает</th></tr></thead>
-        <tbody>
-          <tr><td class="mono">scene</td><td>Открывает пакет <code>.i3dscene</code> в окне Isoliner Scene</td></tr>
-          <tr><td class="mono">tools</td><td>Описания инструментов 2.23 и 2.24 на языке RustGIS</td></tr>
-          <tr><td class="mono">run</td><td>Расчёт инструмента по значениям JSON, итог - тела, поля и отчёт</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <div class="tablewrap">
-      <table>
-        <thead><tr><th>Инструмент</th><th>Пример из модуля</th><th>Итог</th></tr></thead>
-        <tbody>
-          <tr><td>2.24 Тело протяжкой сечения</td><td>Штрек 4 × 3 м, длина 180 м</td><td class="num">2160 м³</td></tr>
-          <tr><td>2.23 Уровень заполнения</td><td>25 % объёма тела, почва -300 м</td><td class="num">-299,25 м</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <p class="note">Расчёты сверены с прогонами модуля слово в слово. В самом RustGIS расширение ещё не проверялось.</p>
+    <h2>Учебные сцены в архиве Windows</h2>
+    <p>Откройте <code>examples/base.i3dscene</code> и сравните с <code>examples/moved.i3dscene</code>, где точка выклинивания смещена с 16 до 19 м. В <code>examples/no-assay.i3dscene</code> пропущен анализ прослоя. Объём каждой модели составляет 240 м³. Имена тел соответствуют строкам <code>examples/ledger.csv</code>.</p>
+    <p><a href="https://www.informpp.ru/главная-страница/isoliner3d/isoliner3d-rustgis">Isoliner3D для RustGIS</a> устанавливается отдельным пакетом.</p>
   </section>
 
   <section>
@@ -195,7 +176,7 @@ body { margin: 0; }
 
   <section class="en" lang="en">
     <h2>In English</h2>
-    <p>Isoliner Scene is a viewer for scene packages (<code>.i3dscene</code>) exported by the Isoliner3D QGIS plugin. It shows mine workings, ore bodies, surfaces and lines with the camera saved in QGIS, with transparency, vertical exaggeration and fly-through views. It runs <a href="app/">in the browser</a> and on Windows. The archive also contains an untested draft of the Isoliner3D extension for RustGIS. Russian and English interface. Apache 2.0.</p>
+    <p>Isoliner Scene is a viewer for scene packages (<code>.i3dscene</code>) exported by the Isoliner3D QGIS plugin. It shows mine workings, ore bodies, surfaces and lines with the camera saved in QGIS, with transparency, vertical exaggeration and fly-through views. It runs <a href="app/">in the browser</a> and on Windows. The Windows archive includes three example mine scenes and a ledger for comparing a shifted pinch-out and a missing assay. Russian and English interface. Apache 2.0.</p>
   </section>
 
   <footer>
