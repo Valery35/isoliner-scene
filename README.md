@@ -1,5 +1,7 @@
 # Isoliner Scene
 
+[Isoliner Scene 0.5.1](doc/manual/scene.ru.md) · [User guide](doc/manual/scene.en.md)
+
 Сцена модуля QGIS [Isoliner3D](https://github.com/Valery35/qgis-isoliner3d)
 без QGIS. Программа открывает пакет сцены `.i3dscene`, который пишет
 окно просмотра Isoliner3D, и показывает его той же камерой: тела

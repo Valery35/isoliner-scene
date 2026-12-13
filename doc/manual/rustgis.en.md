@@ -43,6 +43,16 @@ Open… button of the scene window.
 
 ## Tools
 
+**Checking 1.09 in version 0.7.2.** For a point block without a height, check that a centre exactly on the upper boundary is counted once. In the example the total volume is 120 m³, the mass is 250 t and the mean grade is 24%. With a zero cut-off, the ore contains 60 t of metal. At a price of 100 per tonne of metal, compare these results.
+
+| Recovery | Revenue |
+|---|---:|
+| 0% | 0 |
+| 50% | 3,000 |
+| 100% or omitted | 6,000 |
+
+Zero means that no metal is recovered. If zero gives the same revenue as an omitted parameter, check the installed version and the value passed to the tool.
+
 Open Isoliner3D in the shared RustGIS Tools pane. Its sections match QGIS:
 **1. Bed and block model** and **2. 3D interpolation**. Within each section,
 tools are grouped by purpose.
