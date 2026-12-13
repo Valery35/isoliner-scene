@@ -141,3 +141,16 @@ https://github.com/Valery35/rustgis-kit (тег v0.1.0). Изменения -
 | GitHub | https://github.com/Valery35/isoliner-scene/releases/tag/v0.2.0 |
 | Dropbox | `ИИ\Isoliner3D` |
 | Посты | сделала сессия модуля вместе с постами модуля 1.5.1 |
+
+### Общий выпуск руководств, 13 декабря 2026 года
+
+[Выпуск на GitHub](https://github.com/Valery35/Valery35/releases/tag/manuals-2026-12-13) · [Комплект PDF и HTML](https://github.com/Valery35/Valery35/releases/download/manuals-2026-12-13/InformPP-GIS-Manuals-2026-12-13.zip)
+
+13 вариантов программ, 13 русских и 12 английских руководств. К существующим выпускам добавлены PDF. Файлы программ и номера версий сохранены.
+
+[VK](https://vk.ru/wall-241229428_92) · [Mastodon](https://en.osm.town/@Vaery35/117776469438005681) · [X](https://x.com/Valery35/status/2131928284867052014) · [Facebook](https://www.facebook.com/valery35/posts/pfbid036N3NWN7a7KupTTgXxPSyTRpkXcHL1h4Q2GKUAxy8srP2hiEe1WcFYWXzcY7sCPsjl) · [Telegram](https://t.me/qgis_isolines/272) · [LinkedIn](https://www.linkedin.com/feed/update/urn:li:activity:7537693988284461057/)
+
+Telegram @rustgis не принял анонс. Бот не входит в канал.
+
+- Isoliner3D-RustGIS 0.7.2 · [PDF RU](https://github.com/Valery35/isoliner-scene/releases/download/rustgis-v0.7.2/Isoliner3D-RustGIS.pdf) · [PDF EN](https://github.com/Valery35/isoliner-scene/releases/download/rustgis-v0.7.2/Isoliner3D-RustGIS_en.pdf)
+- Isoliner-Scene 0.5.1 · [PDF RU](https://github.com/Valery35/isoliner-scene/releases/download/v0.5.1/Isoliner-Scene.pdf) · [PDF EN](https://github.com/Valery35/isoliner-scene/releases/download/v0.5.1/Isoliner-Scene_en.pdf)
