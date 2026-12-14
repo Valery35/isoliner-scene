@@ -67,6 +67,23 @@ fn rustgis_tools(tools_json: &[u8]) -> Result<Vec<u8>, String> {
         });
         params.insert(1.min(params.len()), param);
     }
+    if let Some(params) = catalog["tools"].as_array_mut()
+        .and_then(|tools| tools.iter_mut().find(|t| t["name"] == "bench_report"))
+        .and_then(|tool| tool["params"].as_array_mut())
+        && !params.iter().any(|p| p["key"] == "Z_FIELD")
+    {
+        let index = params.iter().position(|p| p["key"] == "ZBOT")
+            .map_or(params.len(), |i| i + 1);
+        params.insert(index, json!({
+            "key": "Z_FIELD", "kind": "field", "parent": "BLOCKS",
+            "numeric": true, "optional": true,
+            "label": {"ru": "Отметка центра блока (м)", "en": "Block centre elevation (m)"},
+            "hint": {
+                "ru": "Если при импорте пропала координата Z, выберите поле отметки центра. Пара полей верха и низа имеет приоритет. Пустые отметки пропускаются.",
+                "en": "Choose a centre elevation field if import lost Z. A pair of top and bottom fields takes precedence. Missing elevations are skipped."
+            }
+        }));
+    }
     serde_json::to_vec(&catalog).map_err(|e| e.to_string())
 }
 

@@ -78,6 +78,7 @@ pub fn run(
     let dens_f = pick(&field(values, "DENS"), &fields, &["dens", "density"]);
     let top_f = pick(&field(values, "ZTOP"), &fields, &["z_from"]);
     let bot_f = pick(&field(values, "ZBOT"), &fields, &["z_to"]);
+    let centre = field(values, "Z_FIELD");
     let both = !top_f.is_empty() && !bot_f.is_empty();
     let dz_f = if both {
         String::new()
@@ -95,6 +96,8 @@ pub fn run(
     };
     let height_shown = if both {
         format!("{top_f}..{bot_f}")
+    } else if !centre.is_empty() {
+        format!("{centre} ({dz_f})")
     } else if dz_f.is_empty() {
         "нет, по центру".to_string()
     } else {
@@ -119,7 +122,11 @@ pub fn run(
     let mut n_nogeo = 0usize;
     for item in blocks {
         let a = &item.attrs;
-        let z = item.xyz.map_or(f64::NAN, |p| p[2]);
+        let z = if centre.is_empty() {
+            item.xyz.map_or(f64::NAN, |p| p[2])
+        } else {
+            number(a.get(&centre))
+        };
         let (zt, zb) = if both {
             (number(a.get(&top_f)), number(a.get(&bot_f)))
         } else {
