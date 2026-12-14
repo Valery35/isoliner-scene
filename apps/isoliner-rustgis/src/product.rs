@@ -67,12 +67,15 @@ fn rustgis_tools(tools_json: &[u8]) -> Result<Vec<u8>, String> {
         });
         params.insert(1.min(params.len()), param);
     }
-    if let Some(params) = catalog["tools"].as_array_mut()
+    if let Some(params) = catalog["tools"]
+        .as_array_mut()
         .and_then(|tools| tools.iter_mut().find(|t| t["name"] == "bench_report"))
         .and_then(|tool| tool["params"].as_array_mut())
         && !params.iter().any(|p| p["key"] == "Z_FIELD")
     {
-        let index = params.iter().position(|p| p["key"] == "ZBOT")
+        let index = params
+            .iter()
+            .position(|p| p["key"] == "ZBOT")
             .map_or(params.len(), |i| i + 1);
         params.insert(index, json!({
             "key": "Z_FIELD", "kind": "field", "parent": "BLOCKS",
