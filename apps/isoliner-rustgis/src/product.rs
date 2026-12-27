@@ -219,7 +219,30 @@ fn lang(l: KitLang) -> Lang {
 
 /// Записать пакет сцены из слоёв заменой: окно не прочтёт его наполовину.
 pub fn write_scene(layers: &Layers, path: &Path, title: &str) -> Result<usize, String> {
-    let pkg = match &layers.crs {
+    // RustGIS 0.13 возвращает локальные метры даже без запроса исходной СК.
+    let local = layers
+        .list
+        .iter()
+        .filter(|(_, fc)| {
+            fc.pointer("/crs/properties/name")
+                .and_then(J::as_str)
+                .is_some_and(|s| s.eq_ignore_ascii_case("ENGINEERING"))
+        })
+        .count();
+    let crs = if local > 0 {
+        if local != layers.list.len()
+            || layers
+                .crs
+                .as_deref()
+                .is_some_and(|c| !c.eq_ignore_ascii_case("ENGINEERING"))
+        {
+            return Err("Cannot combine ENGINEERING and georeferenced layers in one scene".into());
+        }
+        Some("ENGINEERING")
+    } else {
+        layers.crs.as_deref()
+    };
+    let pkg = match crs {
         Some(c) => layers::package_native(&layers.list, title, c),
         None => layers::package(&layers.list, title),
     }
@@ -388,6 +411,34 @@ mod tests {
 
     /// Тесты сцены пишут один пакет во временной папке: по очереди.
     static SCENE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    fn engineering_keeps_metres_and_rejects_mixed_frames() {
+        let path =
+            std::env::temp_dir().join(format!("engineering-{}.i3dscene", std::process::id()));
+        for xy in [[20.0, 30.0], [100.0, 50.0]] {
+            let fc = json!({"type":"FeatureCollection",
+                "crs":{"type":"name","properties":{"name":"ENGINEERING"}},
+                "features":[{"type":"Feature","geometry":{"type":"Point","coordinates":xy}}]});
+            let mut input = Layers {
+                list: vec![("local".into(), fc)],
+                crs: None,
+            };
+            write_scene(&input, &path, "local").unwrap();
+            let bytes = std::fs::read(&path).unwrap();
+            let scene = scene_format::read_package(&bytes).unwrap();
+            assert_eq!(scene.meta.crs.authid, "ENGINEERING");
+            assert_eq!(scene.parts[0].verts[0], [xy[0], xy[1], 0.0]);
+            input.list.push(("world".into(), json!({"features":[]})));
+            assert!(
+                write_scene(&input, &path, "mixed")
+                    .unwrap_err()
+                    .contains("ENGINEERING")
+            );
+            assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        }
+        std::fs::remove_file(path).unwrap();
+    }
 
     fn catalog() -> tool_spec::Catalog {
         tool_catalog(crate::TOOLS_JSON).unwrap()
