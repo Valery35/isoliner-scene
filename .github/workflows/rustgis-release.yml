@@ -12,7 +12,7 @@ name: rustgis-release
 
 on:
   push:
-    tags: ["rustgis-v*"]
+    branches: ["release/isoliner3d-0.7.4"]
 
 permissions:
   contents: write
@@ -22,6 +22,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: 91f3448182602e1237f75be233cdaf91fc79a0e5
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test -p isoliner-rustgis
       - run: cargo build --release -p isoliner-rustgis
@@ -33,20 +35,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "${{ github.ref_name }}"
+          $tag = "rustgis-v0.7.4"
           $ver = $tag -replace '^rustgis-v', ''
           $notes = "site/release_rustgis_$ver.md"
           gh release create $tag "dist/isoliner3d-$ver.rgplugin" `
             doc/manual/isoliner3d-rustgis.ru.md doc/manual/isoliner3d-rustgis.en.md `
-            --title "Isoliner3D для RustGIS $ver" --notes-file $notes --latest=false
+            --title "Isoliner3D для RustGIS $ver" --notes-file $notes --latest=false --target 91f3448182602e1237f75be233cdaf91fc79a0e5
           Get-FileHash "dist/isoliner3d-$ver.rgplugin" -Algorithm SHA256
-
-  # Сообщение автору в Telegram о выпуске, telegram-release.yml. Выпуск
-  # создан ключом GITHUB_TOKEN, событие release сюда не приходит.
-  telegram:
-    name: Telegram
-    needs: [release]
-    uses: ./.github/workflows/telegram-release.yml
-    with:
-      tag: ${{ github.ref_name }}
-    secrets: inherit
