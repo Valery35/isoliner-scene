@@ -98,9 +98,17 @@ fn row(top: f64, bot: f64, n: i64, vol: f64, ton: f64, ore_t: f64, metal: f64, m
         ton,
         ore_t,
         waste_t: waste,
-        grade: (ore_t > 0.0).then(|| metal / (ore_t * m.unit)),
+        grade: if ore_t > 0.0 {
+            Some(metal / (ore_t * m.unit))
+        } else {
+            None
+        },
         metal,
-        strip: (ore_t > 0.0).then(|| waste / ore_t),
+        strip: if ore_t > 0.0 {
+            Some(waste / ore_t)
+        } else {
+            None
+        },
         revenue,
         cost,
         margin: revenue - cost,
