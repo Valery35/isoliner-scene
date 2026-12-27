@@ -23,8 +23,8 @@ impl SceneApp {
         }
         let en = self.lang == Lang::En;
         let shown = About::load().map(|a| a.shown(en));
-        let (window, title) = shown.as_ref().map_or_else(
-            || (if en { "About" } else { "О программе" }, "Isoliner Scene"),
+        let (window, title) = shown.as_ref().map_or(
+            (if en { "About" } else { "О программе" }, "Isoliner Scene"),
             |s| (s.window.as_str(), s.title.as_str()),
         );
         let mut open = true;
