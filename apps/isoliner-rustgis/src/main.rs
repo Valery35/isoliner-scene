@@ -28,6 +28,7 @@ mod plugin;
 mod product;
 mod rgtools;
 mod surface_file;
+mod traces;
 
 use std::ffi::OsString;
 use std::path::Path;
@@ -93,7 +94,7 @@ fn main() -> ExitCode {
     };
     // сессия RustGIS или одна команда на запуск - решает крейт
     match product::Isoliner::new(ctx, TOOLS_JSON) {
-        Ok(p) => rustgis_kit::serve_stdio(&p),
+        Ok(p) => traces::stdio(&p),
         Err(e) => {
             eprintln!("tools.json: {e}");
             ExitCode::FAILURE

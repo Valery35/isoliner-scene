@@ -42,7 +42,7 @@ pub fn run(
         launch,
     };
     match Isoliner::new(ctx, crate::TOOLS_JSON) {
-        Ok(p) => rustgis_kit::runner::run_tool(&p, req, kit_lang(lang)),
+        Ok(p) => crate::traces::tool(&p, req, kit_lang(lang)),
         Err(e) => json!({"error": format!("tools.json: {e}")}),
     }
 }
@@ -321,6 +321,7 @@ mod tests {
         });
         let got = run_t(&req, &catalog(), Lang::Ru);
         assert!(got["ok"].is_object(), "{got}");
+        assert_eq!(got["ok"]["layers"][0]["geojson"]["verticalCrs"], "unknown");
         let feats = got["ok"]["layers"][0]["geojson"]["features"]
             .as_array()
             .unwrap();
@@ -344,6 +345,7 @@ mod tests {
             let wp = w["points"].as_array().unwrap();
             assert_eq!(pts.len(), wp.len());
             for (p, q) in pts.iter().zip(wp) {
+                assert!((p[2].as_f64().unwrap() - q[2].as_f64().unwrap()).abs() < 1e-6);
                 let [x, y] = utm.forward(p[0].as_f64().unwrap(), p[1].as_f64().unwrap());
                 assert!((x - e0 - q[0].as_f64().unwrap()).abs() < 1e-3);
                 assert!((y - n0 - q[1].as_f64().unwrap()).abs() < 1e-3);
