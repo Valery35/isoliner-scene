@@ -42,7 +42,7 @@ pub fn run(
         launch,
     };
     match Isoliner::new(ctx, crate::TOOLS_JSON) {
-        Ok(p) => rustgis_kit::runner::run_tool(&p, req, kit_lang(lang)),
+        Ok(p) => crate::traces::tool(&p, req, kit_lang(lang)),
         Err(e) => json!({"error": format!("tools.json: {e}")}),
     }
 }
@@ -108,6 +108,21 @@ mod tests {
             o[1] + p[1].as_f64().unwrap(),
             p[2].clone()
         ])
+    }
+
+    #[test]
+    fn native_utm_input_is_not_longitude_latitude() {
+        let req = json!({"kind":"tool","id":"desurvey-holes",
+            "params":{"collars":"c","hole":"hole","eoh":"eoh","step":5,"convention":0},
+            "layers":{"c":{"type":"FeatureCollection","crs":{"type":"name","properties":{"name":"EPSG:32640"}},
+            "features":[{"type":"Feature","properties":{"hole":"a","eoh":10},
+            "geometry":{"type":"Point","coordinates":[500000,6300000,112]}}]}}});
+        let reply = run_t(&req, &catalog(), Lang::Ru);
+        let layer = &reply["ok"]["layers"][0]["geojson"];
+        assert_eq!(layer["crs"]["properties"]["name"], "EPSG:32640");
+        let points = &layer["features"][0]["geometry"]["coordinates"];
+        assert_eq!(points[0], json!([500000.0, 6300000.0, 112.0]));
+        assert_eq!(points[2][2], 102.0);
     }
 
     /// Запуск без окна сцены.
@@ -321,6 +336,7 @@ mod tests {
         });
         let got = run_t(&req, &catalog(), Lang::Ru);
         assert!(got["ok"].is_object(), "{got}");
+        assert_eq!(got["ok"]["layers"][0]["geojson"]["verticalCrs"], "unknown");
         let feats = got["ok"]["layers"][0]["geojson"]["features"]
             .as_array()
             .unwrap();
@@ -344,6 +360,7 @@ mod tests {
             let wp = w["points"].as_array().unwrap();
             assert_eq!(pts.len(), wp.len());
             for (p, q) in pts.iter().zip(wp) {
+                assert!((p[2].as_f64().unwrap() - q[2].as_f64().unwrap()).abs() < 1e-6);
                 let [x, y] = utm.forward(p[0].as_f64().unwrap(), p[1].as_f64().unwrap());
                 assert!((x - e0 - q[0].as_f64().unwrap()).abs() < 1e-3);
                 assert!((y - n0 - q[1].as_f64().unwrap()).abs() < 1e-3);

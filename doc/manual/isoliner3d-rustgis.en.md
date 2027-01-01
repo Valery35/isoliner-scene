@@ -77,18 +77,16 @@ the count. Leave the field unset to use geometry Z.
 
 Results chain. 2.24 and 2.26 bodies go to 2.23, 2.11, 2.12 and 2.14,
 2.17 traces go to 2.18 and 2.25, and 2.18 intervals go to 2.12, 2.14
-and 2.25. An Isoliner3D
-result layer carries heights a RustGIS layer does not have. The plugin
-keeps them beside the scene and knows the layer by its name and
-features. A renamed or edited result layer loses its heights, and a
-tool that needs bodies then says the layer has none.
+and 2.25. Solid geometry is stored alongside the scene.
+
+In RustGIS 0.14, tool 2.17 reads the collar elevation from Point Z
+and preserves its vertical CRS. An explicit elevation field takes
+precedence and leaves the vertical CRS unknown. Zero is valid.
+If neither the geometry nor a suitable field supplies an elevation,
+the tool stops and reports the missing value.
 
 ## How RustGIS differs from QGIS
 
-- A RustGIS layer keeps its coordinate system, but a plugin gets its
-  features in WGS 84 degrees and without Z. The degrees go to metres of
-  the UTM zone at the middle of the input layers for the run, and the
-  result goes back to degrees. The run messages name the zone.
 - The scene's coordinate system works like the map's. By default the
   scene is built in the RustGIS map projection when the map has an EPSG
   code in metres. A Mercator map, the globe or a system in degrees give
@@ -96,8 +94,7 @@ tool that needs bodies then says the layer has none.
   (EPSG) field of Scene Settings, on the View tab, wins over the map.
   A new system applies at the next press of Isoliner3D Scene. RustGIS
   brings the layers to the scene's system.
-- Heights come from fields. For 2.24 it is the axis elevation field or
-  the constant elevation. For 2.17 it is the collar elevation field.
+- In 2.24, choose an axis elevation field or a constant elevation.
 - A body goes to the project as an outline in plan, the top faces of
   the body, with the run's fields (volume, area) and the `z_min` and
   `z_max` elevations. Traces and intervals carry the same elevations.

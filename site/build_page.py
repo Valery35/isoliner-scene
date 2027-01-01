@@ -30,12 +30,15 @@ SCENE_CODE = "https://github.com/Valery35/isoliner-scene"
 SCENE_RELEASES = SCENE_CODE + "/releases"
 SCENE_WEB = "https://valery35.github.io/isoliner-scene/app/"
 RUST = PAGE + "/isoliner3d-rustgis"
-RUST_REL = SCENE_RELEASES + "/tag/rustgis-v0.7.2"
+RUST_REL = SCENE_RELEASES + "/tag/rustgis-v0.7.5"
 RUST_CODE = SCENE_CODE + "/tree/main/apps/isoliner-rustgis"
 RUSTGIS = "https://github.com/opengeos/RustGIS"
 
 # Лента выпусков: свежие сверху.
 FEED = (
+    ("2027-01-01", "rust", "0.7.5",
+     "В RustGIS 0.14 инструмент 2.17 строит ствол по отметке устья Point Z и сохраняет вертикальную систему координат.",
+     "In RustGIS 0.14, tool 2.17 uses the collar Point Z elevation and preserves the vertical CRS."),
     ("2026-12-06", "scene", "0.5.1",
      "В комплекте для Windows три учебные сцены и ведомость, по которым можно сравнить положение точки выклинивания и отличить пропущенный анализ от нулевого.",
      "The Windows package includes three example scenes and a ledger for comparing pinch-out positions and distinguishing a missing assay from a measured zero."),
@@ -440,7 +443,7 @@ def family(b):
               "A RustGIS extension. The plugin tools compute the same bodies "
               "as in QGIS, the project layers open in the scene window in the "
               "map's coordinate system."),
-             ("Выпуск 0.7.2", "Release 0.7.2")),
+             ("Выпуск 0.7.5", "Release 0.7.5")),
         )))
 
     choose = b.section(
@@ -657,11 +660,11 @@ def rust(b):
                b.btn("cta.code", "Исходный код на GitHub",
                      "Source code on GitHub", RUST_CODE),
                b.el("cta.note",
-                    "Выпуск 0.7.2 для RustGIS 0.7.0 и новее. Файл "
-                    "isoliner3d-0.7.2.rgplugin, руководство на русском и "
+                    "Выпуск 0.7.5 для RustGIS 0.7.0 и новее. Файл "
+                    "isoliner3d-0.7.5.rgplugin, руководство на русском и "
                     "английском. Apache 2.0.",
-                    "Release 0.7.2 for RustGIS 0.7.0 or later. The file "
-                    "isoliner3d-0.7.2.rgplugin, a manual in Russian and "
+                    "Release 0.7.5 for RustGIS 0.7.0 or later. The file "
+                    "isoliner3d-0.7.5.rgplugin, a manual in Russian and "
                     "English. Apache 2.0.",
                     cls="note"),
                picture("rustgis_scene.jpg"),
@@ -719,8 +722,8 @@ def rust(b):
         ("Как поставить", "How to install"), None,
         b.rows("how", (
             ("1. Файл", "1. The file",
-             "Скачать isoliner3d-0.7.2.rgplugin со страницы выпуска.",
-             "Download isoliner3d-0.7.2.rgplugin from the release page."),
+             "Скачать isoliner3d-0.7.5.rgplugin со страницы выпуска.",
+             "Download isoliner3d-0.7.5.rgplugin from the release page."),
             ("2. RustGIS", "2. RustGIS",
              "Вкладка <b>Модули</b>, кнопка <b>Установить из файла</b>, "
              "выбрать скачанный файл.",
@@ -740,15 +743,8 @@ def rust(b):
     limits = b.section(
         "limits", ("Пока так", "For now"),
         ("Чего ждём от RustGIS", "What we wait for in RustGIS"),
-        ("RustGIS хранит слои без высот, а инструментам расширения отдаёт "
-         "координаты в градусах. Поэтому тела и линии с отметками видны только в "
-         "сцене, а в проект ложится их контур в плане с объёмом и "
-         "отметками в полях. Растры расширениям пока недоступны.",
-         "RustGIS keeps layers without heights and gives extension tools "
-         "coordinates in degrees. So bodies and lines with elevations are "
-         "seen only in the scene, and the project gets their plan outline "
-         "with the volume and elevations in fields. Rasters are not yet "
-         "available to extensions."), "")
+        ("В RustGIS 0.14 инструмент 2.17 берёт высоту из Point Z. Если выбрать поле отметки, оно имеет приоритет, а вертикальная система остаётся неизвестной. Нулевая высота допустима.",
+         "In RustGIS 0.14, tool 2.17 reads Point Z. An explicit elevation field takes precedence and leaves the vertical CRS unknown. Zero is valid."), "")
 
     content = "\n".join([hero, can, how, limits])
     return b.render(("Isoliner3D для RustGIS · Информ++",

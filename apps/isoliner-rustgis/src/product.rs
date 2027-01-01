@@ -161,6 +161,13 @@ pub mod ribbon {
     pub fn tools_section(catalog: &rustgis_kit::Catalog) -> (Vec<J>, serde_json::Map<String, J>) {
         let (mut tools, mut ru) = rustgis_kit::manifest::tools_section(catalog, &super::OPTIONS);
         for item in &mut tools {
+            if item["id"] == "desurvey-holes"
+                && let Some(collars) = item["params"]
+                    .as_array_mut()
+                    .and_then(|params| params.iter_mut().find(|p| p["name"] == "collars"))
+            {
+                collars["verticalCrs"] = json!(true);
+            }
             if let Some(tool) = item["id"].as_str().and_then(|id| catalog.by_rg_id(id))
                 && let Some((group, subgroup)) = toolbox_group(&tool.name)
             {
